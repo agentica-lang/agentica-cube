@@ -161,8 +161,8 @@ Goal: several players see each other and the same level.
   must not let a despawn arrive after the next spawn; a joining client's outbox fills while it still downloads the
   level, so on a slow link the slow-client rule could remove it before it plays.
 - Open: how a joining client is kept through the download (a larger limit until the level is sent, or only block
-  changes queued and poses sent fresh at the end); the tick period; immediate fan-out against collecting per tick (phase 8 compares them); what a full outbox
-  does exactly (proposal: remove the player and close).
+  changes queued and poses sent fresh at the end); the tick period; immediate fan-out against collecting per tick
+  (phase 8 compares them); what a full outbox does exactly (proposal: remove the player and close).
 
 ## Phase 6: chat
 

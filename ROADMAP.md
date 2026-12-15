@@ -1,7 +1,9 @@
 # Roadmap
 
-The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Nothing is implemented yet.
-What the project is: [README.md](README.md). How it is built and the rules for agents: [AGENTS.md](AGENTS.md).
+The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
+CI and the codec of the `protocol` context (no sockets). The codec of all the phases, every packet of the table below,
+landed whole in the first pull request. What the project is: [README.md](README.md). How it is built and the rules
+for agents: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs; the tree in
 AGENTS.md is the target, not a list of files to create at once. No dates and no estimates.
@@ -45,6 +47,7 @@ the old wiki.vg page (<https://wikivg.booky.dev/Classic_Protocol>), and the sour
   Angles are one byte; ClassiCube uses 256 steps for a full turn (`ExtMath.h`).
 - Coordinates go x, y, z with y up. The block array is `(y * length + z) * width + x` (ClassiCube `World_Pack`).
 - A player's own id is 255, which is -1 as a signed byte. The server never tells a client its own id.
+  The codec holds every player id as the byte 0 to 255, so the id of a notice or of the player itself is 255.
 - The level is a gzip stream of a 4-byte big-endian block count followed by the blocks, cut in chunks of at most
   1024 bytes. A chunk's length field gives its real size; the rest is zero padding.
 - A client reports its eye height: ClassiCube sends `y * 32 + 51`, and the page says a standing teleport is

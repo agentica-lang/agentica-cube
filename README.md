@@ -3,8 +3,9 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Status: nothing is implemented yet. This repository holds only the plan: this file, [ROADMAP.md](ROADMAP.md) and
-[AGENTS.md](AGENTS.md). Everything below that says "will" describes the goal, not the code.
+Status: the project skeleton, the CI and the codec of the Classic wire format are implemented; there is no server yet.
+The plan is in [ROADMAP.md](ROADMAP.md), the rules in [AGENTS.md](AGENTS.md). Everything below that says "will"
+describes the goal, not the code.
 
 The purpose is to show what Agentica can do for networking: many TCP connections, each with its own tasks, one owner
 for the shared world, bounded queues, and a server that stays responsive when a client is slow.

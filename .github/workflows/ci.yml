@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; a push to main gets a group of its own, so it is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: [self-hosted, agentica-lang]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # A missing tool fails here, not as a skipped step later.
+      - name: Check the tools
+        run: |
+          for tool in make rg; do
+            command -v "$tool" >/dev/null || { echo "$tool is missing" >&2; exit 1; }
+          done
+          echo 'x' | rg -P -q 'x(?!y)' || { echo "rg has no PCRE2" >&2; exit 1; }
+
+      - name: Install Agentica
+        uses: agentica-lang/setup-agentica@2d68f4c3d20ca2c6567bf9dc2378543132f872a8 # v1
+        with:
+          version: 0.45.2
+          sha256: 555c458f50780e3edbec2b52cd1f12d37e143191dbca2e8f145d75db4d0b322a
+
+      # Runs the coupling rules first.
+      - name: Check
+        run: make check
+
+      - name: Format
+        run: make fmt-check
+
+      # Runs the tests once and fails under 80% line coverage of src/.
+      - name: Coverage
+        run: make coverage

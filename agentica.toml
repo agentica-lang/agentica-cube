@@ -1,0 +1,6 @@
+name = "minecraft-classic"
+agentica = "0.45.2"
+
+[style]
+max_line_width = 119
+blank_line_after_end = true

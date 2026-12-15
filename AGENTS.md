@@ -5,56 +5,67 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 
 ## Status
 
-Nothing is implemented. Today the repository holds `README.md`, `AGENTS.md` and `ROADMAP.md`. Everything marked
-(planned) below, and the whole tree and command list, is a plan: do not describe it as existing. When a phase lands,
-remove the mark from what it made, in the same change.
+Implemented: the project skeleton (manifest, Makefile, CI on the organisation's runner, the coverage gate in
+`scripts/`) and the `protocol` context without `movement.agc` and `level_stream.agc`. Everything else is a plan:
+`world`, `players`, `app`, `net`, `storage`, `config.agc` and `main.agc`, the `movement` and `level_stream` modules,
+and what is marked (planned) below. Do not describe a plan as existing. When a phase lands, remove the mark from what
+it made, in the same change.
 
-## Map (planned)
+## Map
+
+Folders and files marked (planned) do not exist yet.
 
 ```text
 agentica.toml        manifest: name, the Agentica version, [style] max_line_width 119 and blank_line_after_end
-main.agc             the composition root: config, store, room, server, signals; the only file that sees all parts
-Makefile             check, fmt-check, test, coupling, bench, run
-CHANGELOG.md         added with the first release, not before
-src/config.agc       options and environment into one typed Config with every limit; no I/O but reading them
+main.agc             (planned) the composition root: config, store, room, server, signals; the only file that sees all
+                     parts
+Makefile             check, fmt-check, test, coverage, coupling (run and bench: planned)
+.github/workflows/ci.yml  coupling, check, fmt-check and coverage on the runner [self-hosted, agentica-lang]
+CHANGELOG.md         (planned) added with the first release, not before
+scripts/             tools written in Agentica: coverage.agc (the gate), coverage_gate.agc and its tests
+src/config.agc       (planned) options and environment into one typed Config with every limit; no I/O but reading them
 src/protocol/        context: the Classic wire format, pure, imports nothing of src
   protocol.agc         the facade: what other folders may import
   packets.agc          the packet records and the two enums (client packets, server packets)
   text.agc             64-byte space-padded strings and the printable-ASCII rule
-  fixed.agc            fixed-point shorts and angle bytes
-  frame.agc            packet sizes by id and the incremental reader over a byte buffer
+  fixed.agc            the integers of the wire: shorts and bytes, read and written (fixed point is planned)
+  frame.agc            client packet sizes by id and the incremental reader over a byte buffer
   decode.agc, encode.agc  bytes to client packet, server packet to bytes
-  movement.agc         the smallest packet for a pose change (0x09, 0x0a, 0x0b or 0x08)
-  level_stream.agc     block bytes to length prefix, gzip and chunks of 1024
-src/world/           context: blocks and the level, pure
+  movement.agc         (planned) the smallest packet for a pose change (0x09, 0x0a, 0x0b or 0x08)
+  level_stream.agc     (planned) block bytes to length prefix, gzip and chunks of 1024
+src/world/           (planned) context: blocks and the level, pure
   world.agc            facade
   block.agc            ids 0 to 49 and which a player may create
   level.agc            Level: dimensions and rows of blocks; get, set, flat bytes, version
   flat.agc             the flat generator and the spawn point
   store.agc            the Store port: a struct of load and save functions
-src/players/         context: who is online, pure
+src/players/         (planned) context: who is online, pure
   players.agc          facade
   name.agc             the name rule
   roster.agc           ids 0 to 126, join, leave, lookup
   pose.agc             position and orientation, bounds, "did it change"
   chat.agc             cleaning and splitting of text into lines of 64
-src/app/             use cases; the only run-time owner of the level and the roster
+src/app/             (planned) use cases; the only run-time owner of the level and the roster
   app.agc              facade
   room.agc             the room actor: join, leave, move, set_block, say, snapshot, tick
   outbox.agc           a bounded channel per client and send-or-fail without waiting
   saver.agc            the task that saves snapshots when the level changed
-src/net/             driving adapter: TCP
+src/net/             (planned) driving adapter: TCP
   net.agc              facade: start, stop, port
   listener.agc         accept loop and connection limits
   connection.agc       one client: handshake, then read and dispatch to the room
   writer.agc           outbox to socket
   bucket.agc           token bucket (pure, takes the clock): packet, edit and chat rates
-src/storage/         driven adapter: the Store port filled
+src/storage/         (planned) driven adapter: the Store port filled
   storage.agc          facade
   memory.agc           a store in memory, for tests and for running without saving
   file.agc             the file format and the atomic write
-tests/               *_test.agc; support/ the test client; fixtures/ recorded or hand-made byte vectors
-bench/               the benchmark program and its clients (phase 8)
+tests/               mirrors src/ and the roles of tests
+  unit/<context>/      *_test.agc of the pure logic: many cases, fixed byte vectors
+  functional/          (planned) a few tests over a real TCP client, one per key behaviour
+  support/             hex.agc (vectors as hex), vectors.agc (packets with their bytes), wire.agc (the client side of
+                       the wire: client packets to bytes, server packets from bytes, server sizes); the TCP test client (planned)
+bench/               (planned) the benchmark program and its clients (phase 8)
 ```
 
 ## Architecture
@@ -85,7 +96,7 @@ Boundaries, and what was rejected:
   room sending domain events and each writer encoding them, which repeats the work for every recipient. This is the
   one place where the application knows the wire; a second wire format would change it.
 
-### Dependency rule (planned: `make coupling`)
+### Dependency rule (`make coupling`)
 
 ```text
 protocol, world, players    import nothing from src (only std/)
@@ -98,13 +109,12 @@ main.agc, tests/            may import everything
 
 - A folder imports another only through its facade: `import World from "../world/world"`, never `../world/level`.
   A facade re-exports with `export`. Agentica has no folder privacy (only `private` inside a file), so `make
-  coupling` enforces this with `rg`, as in this sketch:
-  `rg -n -P -g 'src/**' '^import \w+ from "\.\./(\w+)/(?!\1")' .` (a cross-folder import that is not the facade),
-  `rg -n -P -g 'src/{protocol,world,players}/**' '^import \w+ from "\.\./' .` (a pure folder importing a sibling),
-  `rg -n -P -g 'src/app/**' '^import \w+ from "\.\./(?!(protocol|world|players)/)' .`.
+  coupling` enforces this with `rg -P` searches in the Makefile, each of which must find nothing: a cross-folder
+  import that is not the facade, an import out of `src`, a pure folder importing a sibling, `config.agc` importing
+  anything but `std/`, and `app`, `net` and `storage` importing a folder outside their row.
 - I/O stays at the edge: `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in `src/storage` and
   `bench/`; `Actor`, `Channel`, `Task` and `ATS` only in `src/app`, `src/net` and `main.agc`; `Time.now_ms` only in
-  `main.agc`. `make coupling` greps the pure folders for these names.
+  `main.agc`. `make coupling` greps for these names.
 - The rules and the checks change in the same change.
 
 ## Who owns what at run time (planned)
@@ -174,18 +184,22 @@ roadmap.
 
 ## Tests
 
-- Functional first: the test starts the server on port 0 in the process and talks to it over a real TCP client
+- Many unit tests, few functional. The pure logic (codec, framing, fixed point, names, level index, splitting) gets
+  many unit tests in `tests/unit/<context>/`, edge cases and refusals included. Functional tests are few, one per key
+  behaviour of a phase: they start the server on port 0 in the process and talk to it over a real TCP client
   (`tests/support/`). Hermetic: 127.0.0.1, no network, no keys, files only in a folder the test makes and removes.
+- Line coverage of `src/` is at least 80%, enforced by `make coverage` in CI, which runs the tests once. A source file
+  that no test loads counts as uncovered, never as absent. The gate is never lowered and no file is excluded to pass
+  it.
 - No sleeps. A test waits on an event: a receive with a timeout, a channel it closes, `Task.await`. A duration
   that a test needs short (handshake deadline, idle limit, autosave period, tick) is a `Config` field, and anything
   that reads the time takes it as a function.
-- Fixed byte vectors as unit tests for the pure parts (codec, framing, fixed point, level index, splitting): one
-  named case per vector. Every packet has a round trip test (decode of encode, and encode of decode) over the same
-  vectors. Compressed bytes are never compared; decompress and compare the blocks.
+- Fixed byte vectors, written by hand from the wire table and not from the encoder's output: one named case per
+  vector (`tests/support/vectors.agc`). Every packet has a round trip test (decode of encode, and encode of decode)
+  over the same vectors. Compressed bytes are never compared; decompress and compare the blocks.
 - The handshake functional test sends hand-written bytes, not the project's encoder, so the codec cannot hide its
   own mistake.
-- Few tests, high value: one functional test per behaviour of a phase and the unit tests that have many edge cases.
-  Do not test the standard library or an installed package. A test that starts a server stops it and leaves no
+- Do not test the standard library or an installed package. A test that starts a server stops it and leaves no
   task running.
 - The consistent-join test and the slow-client test are required by phase 5. `make bench-smoke` runs in `make test`;
   `make bench` does not.
@@ -196,9 +210,11 @@ roadmap.
   `grep`. Lines are at most 119 characters; `agentica fmt --check` passes; `blank_line_after_end` is on.
 - Comments are minimal: self-explaining code, a comment only for an algorithm that is not clear at first sight. A
   doc `##` only on public names that need one.
-- Failures are `Result`; halting forms (`!`) only for a bug. Values from the wire are `Int` until checked, and sized
+- Failures of outside input are `Result`; halting forms (`!`) for a bug. Validate a value once, where it enters, then
+  trust it: the frame reader proves the id and size, the decoder only checks text, the encoder halts on a bad value. Values from the wire are `Int` until checked, and sized
   types (`Binary.write_u16_be`) appear only at the codec's edge.
 - Name modules after the domain (`roster`, `level`), never `utils` or `helpers`.
+- Helper scripts are written in Agentica, in `scripts/`, with their own unit tests; no Python or shell logic.
 - Small pull requests, one phase step each, with its tests and its AGENTS or ROADMAP change. No attribution lines in
   commit messages. Never commit a key, a token or a world file.
 - A user-visible change adds a line under `## [Unreleased]` of `CHANGELOG.md` once that file exists (with the first
@@ -206,9 +222,13 @@ roadmap.
 - Do not copy code or text from the references (see the licences in README). Facts about the protocol are cited,
   not pasted.
 
-## Commands (planned, none exists yet)
+## Commands
 
-- `make check` (`coupling` first, then `agentica check`), `make fmt-check` (`agentica fmt --check`), `make test`
-  (`agentica test tests`; a run that passes no test fails), `make coupling` (the `rg` checks above).
-- `make run`: the server on `127.0.0.1:25565`. `make bench`, `make bench-smoke`: phase 8.
-- The Agentica version is pinned in `agentica.toml` and in CI, together, when they exist.
+- `make coupling` (the dependency rule), `make check` (`coupling` first, then `agentica check src tests scripts`),
+  `make fmt-check` (`agentica fmt --check`), `make test` (`agentica test tests scripts`), `make coverage` (the tests
+  with `--coverage`, then `scripts/coverage.agc` fails under 80% of `src/` and prints the figure per file). They need
+  `agentica` and `rg` with PCRE2 on PATH; `AGC=path` picks another Agentica binary.
+- CI (`.github/workflows/ci.yml`) runs `coupling`, `check`, `fmt-check` and `coverage` on the organisation's runner
+  (`runs-on: [self-hosted, agentica-lang]`, no GitHub-hosted runner), with the Agentica version of `agentica.toml`
+  installed by `agentica-lang/setup-agentica`. The version is pinned in both places and changes in both together.
+- Planned: `make run`, the server on `127.0.0.1:25565`; `make bench` and `make bench-smoke`, phase 8.

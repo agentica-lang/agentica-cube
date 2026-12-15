@@ -1,0 +1,6 @@
+coverage/
+_build/
+deps/
+*.agcb
+/world/
+*.world

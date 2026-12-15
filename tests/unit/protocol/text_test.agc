@@ -29,3 +29,8 @@ end
 def test_unpack_accepts_the_printable_limits() -> Result[Void]
   Test.eq(Text.unpack_text(padded("7e 20 7e", 64)), ok("~ ~"))
 end
+
+def test_pack_halts_over_64_bytes() -> Result[Void]
+  task = Task.spawn do ok(Text.pack_text("a" * 65).length) end
+  Test.error?(Task.await(task))
+end

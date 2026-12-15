@@ -8,14 +8,14 @@ struct Reader
   pending: Bytes
 end
 
-struct Read
+struct Frames
   packets: List[Bytes]
   reader: Reader
 end
 
 def new_reader() -> Reader = Reader(pending: "".bytes)
 
-def read_frames(reader: Reader, data: Bytes) -> Result[Read]
+def read_frames(reader: Reader, data: Bytes) -> Result[Frames]
   buffer = reader.pending + data
   packets: List[Bytes] = []
   offset = 0
@@ -28,5 +28,5 @@ def read_frames(reader: Reader, data: Bytes) -> Result[Read]
     offset = offset + size
   end
 
-  ok(Read(packets: packets, reader: Reader(pending: buffer.drop(offset))))
+  ok(Frames(packets: packets, reader: Reader(pending: buffer.drop(offset))))
 end

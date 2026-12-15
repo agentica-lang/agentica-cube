@@ -3,8 +3,6 @@
 struct Identification
   version: Int
   name: String
-  key: String
-  extra: Int
 end
 
 struct BlockEdit

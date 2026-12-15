@@ -1,6 +1,6 @@
 # Needs agentica (the version of agentica.toml) and rg (ripgrep with PCRE2) on PATH.
 AGC ?= agentica
-COVERAGE_MIN ?= 80
+COVERAGE_MIN := 80
 SOURCES := src tests scripts
 
 .PHONY: check fmt-check test coverage coupling
@@ -30,12 +30,12 @@ define forbid
 endef
 
 coupling:
-	$(call forbid,an import that is not the facade of a sibling folder,src/**,^import .* from "(\.\./(\w+)/(?!\2")|(\.\./){2}))
-	$(call forbid,a pure context imports a sibling folder,src/protocol/** src/world/** src/players/**,^import .* from "\.\./)
-	$(call forbid,config imports a file that is not std,src/config.agc,^import .* from "(?!std/))
-	$(call forbid,app imports more than protocol and world and players,src/app/**,^import .* from "\.\./(?!(protocol|world|players)/))
-	$(call forbid,net imports more than app and protocol,src/net/**,^import .* from "\.\./(?!(app|protocol)/))
-	$(call forbid,storage imports more than world,src/storage/**,^import .* from "\.\./(?!world/))
+	$(call forbid,an import that is not the facade of a sibling folder,src/**,^(?:import .*|\}) from "(\.\./(\w+)/(?!\2")|(\.\./){2}))
+	$(call forbid,a pure context imports a sibling folder,src/protocol/** src/world/** src/players/**,^(?:import .*|\}) from "\.\./)
+	$(call forbid,config imports a file that is not std,src/config.agc,^(?:import .*|\}) from "(?!std/))
+	$(call forbid,app imports more than protocol and world and players,src/app/**,^(?:import .*|\}) from "\.\./(?!(protocol|world|players)/))
+	$(call forbid,net imports more than app and protocol,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/))
+	$(call forbid,storage imports more than world,src/storage/**,^(?:import .*|\}) from "\.\./(?!world/))
 	$(call forbid,a name of I/O in a pure folder,src/protocol/** src/world/** src/players/**,\b(TCP|File|Dir|Path|Actor|Channel|Task|ATS|Random)\.|Time\.now)
 	$(call forbid,TCP outside net,src/app/** src/storage/**,\bTCP\.)
 	$(call forbid,File or Dir or Path outside storage,src/app/** src/net/** src/config.agc,\b(File|Dir|Path)\.)

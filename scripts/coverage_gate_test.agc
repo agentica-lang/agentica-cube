@@ -1,3 +1,4 @@
+import Coverage from "coverage"
 import Gate from "coverage_gate"
 
 REPORT = <<~LCOV
@@ -105,4 +106,24 @@ end
 def test_the_report_names_every_file_and_the_total() -> Result[Void]
   report = Gate.judge([stat("src/a.agc", 4, 3), stat("src/b.agc", 4, 4)], [], 80).report
   Test.eq(report, "  src/a.agc 3/4 (75.0%)\n  src/b.agc 4/4 (100.0%)\ntotal 7/8 lines (87.5%), required 80%")
+end
+
+def test_run_names_an_unlisted_source_of_a_nested_folder() -> Result[Void]
+  folder = "coverage/gate-test-#{System.pid()}"
+  _ = Dir.mkdir("coverage")
+  try Dir.mkdir(folder)
+  try Dir.mkdir("#{folder}/src")
+  try Dir.mkdir("#{folder}/src/nested")
+  try File.write_text("#{folder}/src/a.agc", CODE)
+  try File.write_text("#{folder}/src/nested/c.agc", CODE)
+  try File.write_text("#{folder}/lcov.info", "SF:#{folder}/src/a.agc\nDA:1,1\nend_of_record\n")
+  verdict = try Coverage.run("#{folder}/lcov.info", "#{folder}/src", "80")
+  try Path.remove("#{folder}/lcov.info")
+  try Path.remove("#{folder}/src/nested/c.agc")
+  try Path.remove("#{folder}/src/nested")
+  try Path.remove("#{folder}/src/a.agc")
+  try Path.remove("#{folder}/src")
+  try Path.remove(folder)
+  try Test.assert(not verdict.passed, "an unlisted nested source must fail the gate")
+  Test.assert(verdict.report.include?("#{folder}/src/nested/c.agc is not in the report"), "the report must name it")
 end

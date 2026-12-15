@@ -19,12 +19,12 @@ def client_cases() -> List[ClientCase]
   [
     ClientCase(
       name: "identification",
-      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "Steve", key: "-", extra: 0)),
+      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "Steve")),
       bytes: hex("00 07") + padded("53 74 65 76 65", 64) + padded("2d", 64) + hex("00"),
     ),
     ClientCase(
       name: "identification with the CPE byte",
-      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "a_1", key: "", extra: 66)),
+      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "a_1")),
       bytes: hex("00 07") + padded("61 5f 31", 64) + padded("", 64) + hex("42"),
     ),
     ClientCase(

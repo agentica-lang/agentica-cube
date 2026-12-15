@@ -28,7 +28,7 @@ src/protocol/        context: the Classic wire format, pure, imports nothing of 
   protocol.agc         the facade: what other folders may import
   packets.agc          the packet records and the two enums (client packets, server packets)
   text.agc             64-byte space-padded strings and the printable-ASCII rule
-  fixed.agc            the integers of the wire: shorts and bytes, read and written (fixed point is planned)
+  numbers.agc          the integers of the wire: shorts and bytes, read and written (fixed point is planned)
   frame.agc            client packet sizes by id and the incremental reader over a byte buffer
   decode.agc, encode.agc  bytes to client packet, server packet to bytes
   movement.agc         (planned) the smallest packet for a pose change (0x09, 0x0a, 0x0b or 0x08)
@@ -64,7 +64,8 @@ tests/               mirrors src/ and the roles of tests
   unit/<context>/      *_test.agc of the pure logic: many cases, fixed byte vectors
   functional/          (planned) a few tests over a real TCP client, one per key behaviour
   support/             hex.agc (vectors as hex), vectors.agc (packets with their bytes), wire.agc (the client side of
-                       the wire: client packets to bytes, server packets from bytes, server sizes); the TCP test client (planned)
+                       the wire: client packets to bytes, server packets from bytes); the TCP test client
+                       (planned)
 bench/               (planned) the benchmark program and its clients (phase 8)
 ```
 
@@ -211,8 +212,9 @@ roadmap.
 - Comments are minimal: self-explaining code, a comment only for an algorithm that is not clear at first sight. A
   doc `##` only on public names that need one.
 - Failures of outside input are `Result`; halting forms (`!`) for a bug. Validate a value once, where it enters, then
-  trust it: the frame reader proves the id and size, the decoder only checks text, the encoder halts on a bad value. Values from the wire are `Int` until checked, and sized
-  types (`Binary.write_u16_be`) appear only at the codec's edge.
+  trust it: the frame reader proves the id and size, the decoder only checks text, the encoder halts on a bad value.
+  Values from the wire are `Int` until checked, and sized types (`Binary.write_u16_be`) appear only at the codec's
+  edge.
 - Name modules after the domain (`roster`, `level`), never `utils` or `helpers`.
 - Helper scripts are written in Agentica, in `scripts/`, with their own unit tests; no Python or shell logic.
 - Small pull requests, one phase step each, with its tests and its AGENTS or ROADMAP change. No attribution lines in

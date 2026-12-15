@@ -1,8 +1,9 @@
 # Roadmap
 
-The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the CI and the codec of the `protocol`
-context (no sockets). What the project is: [README.md](README.md). How it is built and the rules for agents:
-[AGENTS.md](AGENTS.md).
+The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
+CI and the codec of the `protocol` context (no sockets). The codec of all the phases, every packet of the table below,
+landed whole in the first pull request. What the project is: [README.md](README.md). How it is built and the rules
+for agents: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs; the tree in
 AGENTS.md is the target, not a list of files to create at once. No dates and no estimates.

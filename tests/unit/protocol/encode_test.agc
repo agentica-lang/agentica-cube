@@ -5,6 +5,15 @@ def encodes(row: ServerCase) -> Test.Case
   Test.test("encodes #{row.name}") do Test.eq(Protocol.encode_server(row.packet), row.bytes) end
 end
 
+def halts_on_a_chunk_of_1025_bytes() -> Test.Case
+  Test.test("halts on a chunk of 1025 bytes") do
+    data = Bytes.from_list((0...1_025).map { |_| 1 }).unwrap!
+    packet = Protocol.ServerPacket.Chunk(Protocol.LevelChunk(data: data, percent: 0))
+    task = Task.spawn do ok(Protocol.encode_server(packet).length) end
+    Test.error?(Task.await(task))
+  end
+end
+
 def main() -> Void
-  Test.run(server_cases().map(&encodes))
+  Test.run(server_cases().map(&encodes) + [halts_on_a_chunk_of_1025_bytes()])
 end

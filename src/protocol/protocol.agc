@@ -24,6 +24,6 @@ export Packets.ServerPacket
 export Decode.decode_client
 export Encode.encode_server
 export Frame.Reader
-export Frame.Read
+export Frame.Frames
 export Frame.new_reader
 export Frame.read_frames

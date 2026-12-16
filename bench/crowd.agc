@@ -159,7 +159,7 @@ def play(player: Player) -> Result[Void]
 
   started_ms = now_ms()
   socket = try TCP.connect("127.0.0.1", crowd.port, CONNECT_MS)
-  try TCP.send_bytes(socket, identify_as("bench#{player.index}"), SEND_MS)
+  try TCP.send_bytes(socket, identify_as(Plan.player_name(player.index)), SEND_MS)
   listener = Task.spawn(&listen, Listen(player: player, socket: socket, started_ms: started_ms))
   if not late
     try crowd.go.recv(JOIN_WAIT_MS)

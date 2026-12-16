@@ -5,6 +5,7 @@ import OP from "std/option_parser"
 import {Kind, Opt} from "std/option_parser"
 import Crowd from "crowd"
 import Machine from "machine"
+import Peers from "peers"
 import Plan from "plan"
 import Report from "report"
 import Server from "server"
@@ -13,7 +14,7 @@ struct Options
   smoke: Bool
   runs: Int
   only: String
-  server_options: List[String]
+  target: Peers.Target
   env: Map[String, String]
 end
 
@@ -54,6 +55,9 @@ def parser() -> OP.Parser
       ),
       Opt(name: "profile", help: "write the VM profile of the server to this file"),
       Opt(name: "folded", kind: Kind.Flag, help: "with --profile: folded stacks, not the report"),
+      Opt(name: "server", default: "agentica", choices: Peers.KINDS, help: "the server under test"),
+      Opt(name: "server-path", help: "cserver's binary, or the folder of MCGalaxy's build"),
+      Opt(name: "work", help: "the folder where another server gets a fresh folder for each run"),
     ],
   )
 end
@@ -68,6 +72,11 @@ def options(parsed: OP.Parsed) -> Result[Options]
   folded = OP.flag(parsed, "folded")
   return error("--folded needs --profile") if profile.none? and folded
 
+  target = try target(parsed)
+  if target.kind != Peers.Kind.Agentica and (profile.some? or OP.string(parsed, "generator") != "flat")
+    return error("--profile and --generator are for our server only")
+  end
+
   env: Map[String, String] = {}
   case profile
     some(path) -> env = Server.profile_env(path, folded)
@@ -79,7 +88,7 @@ def options(parsed: OP.Parsed) -> Result[Options]
       smoke: OP.flag(parsed, "smoke"),
       runs: OP.int(parsed, "runs"),
       only: OP.optional_string(parsed, "only").unwrap_or(""),
-      server_options: server_options(OP.string(parsed, "generator")),
+      target: target,
       env: env,
     ),
   )
@@ -93,13 +102,14 @@ def bench(options: Options) -> Result[Void]
   end
 
   machine = try Machine.read()
+  setup = try Peers.prepare(options.target)
   runs: List[List[Report.Metric]] = []
   warnings: List[String] = []
   for round in 1..options.runs
     metrics: List[Report.Metric] = []
     for plan in plans
       IO.warn("run #{round} of #{options.runs}: #{plan.name}")
-      measured = try measure(plan, options, machine.cores)
+      measured = try measure(plan, options, setup, machine.cores)
       metrics = metrics + measured.metrics
       warnings = warnings + measured.warnings
     end
@@ -107,13 +117,30 @@ def bench(options: Options) -> Result[Void]
     runs = runs.push(metrics)
   end
 
-  puts("#{Machine.describe(machine, options.runs)}\n")
+  puts("#{Machine.describe(machine, options.runs)}#{server_note(options.target)}\n")
   puts(Report.table(runs))
   for warning in warnings
     puts("warning: #{warning}")
   end
 
   ok()
+end
+
+def target(parsed: OP.Parsed) -> Result[Peers.Target]
+  Peers.target(
+    OP.string(parsed, "server"),
+    OP.optional_string(parsed, "server-path").unwrap_or(""),
+    OP.optional_string(parsed, "work").unwrap_or(""),
+    server_options(OP.string(parsed, "generator")),
+  )
+end
+
+def server_note(target: Peers.Target) -> String
+  if target.kind == Peers.Kind.Agentica
+    ""
+  else
+    ", server #{target.name}"
+  end
 end
 
 def server_options(generator: String) -> List[String]
@@ -124,8 +151,9 @@ def server_options(generator: String) -> List[String]
   end
 end
 
-def measure(plan: Plan.Plan, options: Options, cores: Int) -> Result[Measured]
-  outcome = try Server.serve(options.env, options.server_options) do |server| Crowd.run(server, plan) end
+def measure(plan: Plan.Plan, options: Options, setup: Peers.Setup, cores: Int) -> Result[Measured]
+  launch = ->(port: Int) { Peers.launch(setup, port) }
+  outcome = try Server.serve(options.env, launch) do |server| Crowd.run(server, plan) end
   try Report.verify(plan, outcome)
   ok(Measured(metrics: Report.metrics(plan, outcome), warnings: Report.warnings(plan, outcome, cores)))
 end

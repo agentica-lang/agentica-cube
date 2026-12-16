@@ -17,7 +17,7 @@ way: [docs/design.md](docs/design.md). The packets and the wire facts: [docs/pro
 - The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
   run that must leave no file use it).
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
-  `--runs`, `--only`, `--generator`, `--profile`, `--folded`); it is not a test, and no number is compared with a target. Linux only:
+  `--runs`, `--only`, `--generator`, `--profile`, `--folded`, `--server`); it is not a test, and no number is compared with a target. Linux only:
   it reads `/proc`. `make bench-smoke` runs few players for a second and fails when a scenario does not finish or
   measures nothing; CI runs it. Run `make bench` alone on the machine: the server and the players share its cores.
 
@@ -122,6 +122,7 @@ bench/                         the benchmark of the server, in Agentica; may use
 ├── bench.agc                  the program: options, scenarios in rounds, the table
 ├── plan.agc                   the scenarios: players, load (idle, poses, edits), seconds
 ├── server.agc                 the server as a child process (free port, SIGTERM at the end, profile environment)
+├── peers.agc                  the server under test: ours, or cserver or MCGalaxy in a fresh folder with their config
 ├── crowd.agc                  the players over real TCP: latency and lag in ATS tables, windows of CPU time
 ├── stamp.agc                  the send time inside a pose (x) or an edit (x and z), and the latency read back
 ├── stream.agc                 the bytes of the server cut into packets by the size of each id

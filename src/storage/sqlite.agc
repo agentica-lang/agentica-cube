@@ -12,14 +12,16 @@ SCHEMA_VERSION = 1
 ## Opens the file, which SQLite makes when it does not exist, in the rollback journal mode, so that the world is the
 ## one file. A file that is not a world of this schema is refused from its header, before SQLite touches it.
 def open(path: String) -> Result[World.Store]
-  try check_header(path)
-  conn = try Db.open("sqlite:#{path}?journal_mode=delete", [Sqlite.driver()])
-  ok(World.Store(
-    load: -> { load(conn) },
-    create: ->(level) { create(conn, level) },
-    save: ->(rows) { save(conn, rows) },
-    close: -> { Db.close(conn) },
-  ))
+  try named(path, check_header(path))
+  conn = try named(path, Db.open("sqlite:#{path}?journal_mode=delete", [Sqlite.driver()]))
+  ok(
+    World.Store(
+      load: -> { named(path, load(conn)) },
+      create: ->(level) { create(conn, level) },
+      save: ->(rows) { save(conn, rows) },
+      close: -> { Db.close(conn) },
+    ),
+  )
 end
 
 private
@@ -40,6 +42,13 @@ MAGIC = "SQLite format 3".bytes
 USER_VERSION_AT = 60
 MEMORY = ":memory:"
 
+def named[T](path: String, result: Result[T]) -> Result[T]
+  case result
+    ok(value) -> ok(value)
+    error(e) -> error("world file #{path}: #{e.message}")
+  end
+end
+
 def check_header(path: String) -> Result[Void]
   return ok() if path == MEMORY or not File.stat(path).ok?
 
@@ -47,10 +56,10 @@ def check_header(path: String) -> Result[Void]
   return ok() if size == 0
 
   head = try File.open(path) do |file| File.read_bytes(file, HEADER_BYTES) end
-  return error("#{path} is not a world: it is not a SQLite file") if not sqlite_header?(head)
+  return error("not a world: it is not a SQLite file") if not sqlite_header?(head)
 
   version = (try Binary.read_u32_be(head, USER_VERSION_AT)).to_i
-  return error("#{path} is not a world of this server (schema version #{version})") if version != SCHEMA_VERSION
+  return error("not a world of this server (schema version #{version})") if version != SCHEMA_VERSION
 
   ok()
 end
@@ -59,7 +68,7 @@ def sqlite_header?(head: Bytes) -> Bool = head.length == HEADER_BYTES and head.s
 
 def load(conn: Db.Connection) -> Result[Optional[World.Level]]
   tables = try Db.query(conn, "SELECT count(*) AS n FROM sqlite_master", [])
-  return ok(none) if (try int_of(tables[0], "n")) == 0
+  return ok(none) if try int_of(tables[0], "n") == 0
 
   level = try read_level(conn)
   ok(some(level))

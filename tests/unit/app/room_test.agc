@@ -244,3 +244,30 @@ def test_a_room_stopped_while_it_builds_leaves_no_task() -> Result[Void]
   try Test.assert(Task.pending_count() > before, "the build of the level outlives the room")
   Test.assert(tasks_back_to?(before), "no task is left")
 end
+
+def test_a_handover_gives_the_level_and_the_rows_changed_since_the_last_one() -> Result[Void]
+  room = started()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 7))
+  try App.Room.edit(room, 1, edit(3, 5, 2, 1, 7))
+  try App.Room.edit(room, 1, edit(0, 6, 4, 1, 7))
+  first = try App.Room.handover(room)
+  try Test.eq(first.rows, Set.new([5 * 6 + 2, 6 * 6 + 4]))
+  try Test.eq(World.get(first.level, 3, 5, 2), 7)
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([]))
+  try App.Room.edit(room, 1, edit(2, 5, 2, 1, 8))
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([5 * 6 + 2]))
+  App.Room.stop(room)
+end
+
+def test_an_edit_that_changes_nothing_is_not_handed_over() -> Result[Void]
+  room = started()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 200))
+  try App.Room.edit(room, 1, edit(1, 0, 2, 0, 0))
+  try App.Room.edit(room, 1, edit(1, 3, 2, 1, 3))
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([]))
+  App.Room.stop(room)
+end

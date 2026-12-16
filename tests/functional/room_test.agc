@@ -50,8 +50,10 @@ def test_the_server_ends_when_the_room_does() -> Result[Void]
   server = start([])
   Task.cancel(server.room.task)
   waiting = Task.spawn do Net.wait(server) end
-  case Task.await(waiting, 5_000)
-    Await.Done(ended) -> Test.error?(ended)
+  ended = Task.await(waiting, 5_000)
+  _ = Net.stop(server)
+  case ended
+    Await.Done(result) -> Test.error?(result)
     Await.TimedOut -> error("the server did not end")
   end
 end

@@ -1,0 +1,76 @@
+## The saver: a task that keeps the store up to date with the level, so that no write of a disk runs in the room.
+
+import Logger from "std/logger"
+import World from "../world/world"
+
+## The level as it is now and the numbers of the rows changed since the last hand-over.
+struct Handover
+  level: World.Level
+  rows: Set[Int]
+end
+
+module Saver
+  struct Ref
+    task: Task[Void]
+    stop_signal: Channel[Bool]
+  end
+
+  ## Asks `handover` for what changed every `period_ms` and saves it. Rows whose save failed are saved again with the
+  ## next ones: the level goes on being played.
+  def start(store: World.Store, handover: Fn[Result[Handover]], period_ms: Int) -> Ref
+    stop_signal: Channel[Bool] = Channel.new(1)
+    task = Task.spawn(&run, Job(store: store, handover: handover, period_ms: period_ms, stop_signal: stop_signal))
+    Ref(task: task, stop_signal: stop_signal)
+  end
+
+  ## Saves what changed a last time and ends: the room still answers.
+  def stop(saver: Ref) -> Result[Void]
+    _ = saver.stop_signal.send(true, 0)
+    case Task.await(saver.task, STOP_WAIT_MS)
+      Await.Done(_) -> ok()
+      Await.TimedOut -> error("the last save did not end in #{STOP_WAIT_MS} ms")
+    end
+  end
+
+  private
+
+  STOP_WAIT_MS = 30_000
+
+  struct Job
+    store: World.Store
+    handover: Fn[Result[Handover]]
+    period_ms: Int
+    stop_signal: Channel[Bool]
+  end
+
+  def run(job: Job) -> Void
+    unsaved: Set[Int] = Set.new([])
+    stopping = false
+    while not stopping
+      stopping = job.stop_signal.recv(job.period_ms).ok?
+      unsaved = flush(job, unsaved)
+    end
+  end
+
+  def flush(job: Job, unsaved: Set[Int]) -> Set[Int]
+    case job.handover.call()
+      error(e) ->
+        Logger.warning("nothing to save from the room", {"error": e.message})
+        unsaved
+      ok(taken) -> save(job.store, taken.level, unsaved.union(taken.rows))
+    end
+  end
+
+  def save(store: World.Store, level: World.Level, rows: Set[Int]) -> Set[Int]
+    return rows if rows.empty?
+
+    case store.save.call(World.rows_at(level, rows))
+      ok(_) ->
+        Logger.info("saved", {"rows": rows.size.to_s})
+        Set.new([])
+      error(e) ->
+        Logger.err("save failed", {"rows": rows.size.to_s, "error": e.message})
+        rows
+    end
+  end
+end

@@ -1,5 +1,8 @@
 ## The level: its dimensions and its blocks as rows of one (y, z) pair.
 
+## The largest side of a level.
+MAX_SIDE = 256
+
 struct Level
   width: Int
   height: Int
@@ -15,6 +18,37 @@ def inside?(level: Level, x: Int, y: Int, z: Int) -> Bool
   x >= 0 and x < level.width and y >= 0 and y < level.height and z >= 0 and z < level.length
 end
 
+## The number of the row that holds the blocks at height y and depth z.
+def row_of(level: Level, y: Int, z: Int) -> Int = y * level.length + z
+
+## The rows of those numbers.
+def rows_at(level: Level, numbers: Set[Int]) -> Map[Int, Bytes]
+  rows: Map[Int, Bytes] = {}
+  for number in numbers
+    rows = rows.put(number, level.rows.get(number).unwrap!)
+  end
+
+  rows
+end
+
+## The level of these dimensions and rows read from outside, or why they are not a level: the rows are numbered 0 to
+## height * length - 1 and hold width blocks each.
+def restore(width: Int, height: Int, length: Int, rows: Map[Int, Bytes]) -> Result[Level]
+  size = "#{width}x#{height}x#{length}"
+  return error("the size #{size} is not a level") if not sized?(width, height, length)
+  return error("the #{rows.size} rows of #{size} are not #{height * length}") if rows.size != height * length
+
+  ordered: Map[Int, Bytes] = {}
+  for number in 0...(height * length)
+    row = try rows.get(number).to_result("row #{number} of #{size} is missing")
+    return error("row #{number} of #{size} has #{row.length} blocks, not #{width}") if row.length != width
+
+    ordered = ordered.put(number, row)
+  end
+
+  ok(Level(width: width, height: height, length: length, rows: ordered))
+end
+
 ## The block at a position inside the level.
 def get(level: Level, x: Int, y: Int, z: Int) -> Int = level.rows.get(row_of(level, y, z)).unwrap![x]
 
@@ -28,4 +62,6 @@ end
 
 private
 
-def row_of(level: Level, y: Int, z: Int) -> Int = y * level.length + z
+def sized?(width: Int, height: Int, length: Int) -> Bool
+  width >= 1 and width <= MAX_SIDE and height >= 2 and height <= MAX_SIDE and length >= 1 and length <= MAX_SIDE
+end

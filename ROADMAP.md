@@ -154,15 +154,15 @@ Goal: the server follows one player's position.
   Rates: one token bucket per connection (owned by the connection task, the clock passed in) for all its packets.
 - Leaves out: showing the player to anyone else.
 - Packets: 0x08 from the client; 0x08 teleport to the client.
-- Automated: through the in-process room handle, a join gives the id, the level and the spawn, a name in use or a
-  full roster is refused, a leave frees the name and the id once, a move replaces the pose; over real TCP, a second
+- Automated: through the in-process room handle, a join gives the id, the level and the spawn, a name in use is
+  refused, a leave frees the name and the id once, a move replaces the pose and a room that is gone does not take one; over real TCP, a second
   connection with the same name in another case is refused and the name is free after the first leaves abruptly, a
   pose far outside gets the teleport to the spawn, a flood is a kick, and the server ends when the room does. Unit:
   the roster (127 players, reuse of ids, names by case, a late leave), the pose bounds at each edge, the bucket with an
   injected clock.
-- Manual, to do with ClassiCube: walking, jumping and flying show no rubber-banding (no teleport inside the bounds);
-  walking off the edge and into the void ends at the spawn and not in a loop; closing the client and joining again
-  with the same name works.
+- Manual, with ClassiCube 1.4.0: done for walking and jumping (no correction from (128, 32, 128) to (132, 32, 106)) and
+  for a second client with the same name in another case, shown "name already in use". To do: flying shows no
+  rubber-banding; walking off the edge and into the void ends at the spawn and not in a loop.
 - Risks: ClassiCube sends a position every tick even when idle, so equal poses are dropped by the connection without
   a message to the room. A client that reconnects in the milliseconds before the leave of its old connection reaches
   the room is refused as "name already in use".

@@ -30,7 +30,7 @@ the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any user
 loads a flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it, at most 256 each), stands on the
 grass at its middle and stays connected while it is idle. The name must be free (case ignored). The server keeps the
 client's position and sends it back to the spawn when it goes more than 128 blocks outside the level; placing blocks
-and chat have no effect yet. The first two phases were checked with ClassiCube 1.4.0 (the check of the third is in
+and chat have no effect yet. The first three phases were checked with ClassiCube 1.4.0 (what is left of the third is in
 [ROADMAP.md](ROADMAP.md)) and all of them, in the tests, with hand-written bytes.
 
 ## References

@@ -1,11 +1,10 @@
-## Who is online: a player has an id from 0 to 126, a unique name, the connection that owns it and a pose.
+## Who is online: a player has an id from 0 to 126, a unique name and a pose; a connection owns one player.
 
 import {Pose} from "pose"
 
 struct Player
   id: Int
   name: String
-  conn: Int
   pose: Pose
 end
 
@@ -28,7 +27,7 @@ def join(roster: Roster, conn: Int, name: String, pose: Pose) -> Result[Joined]
   return error("name already in use") if players.any? { |player| player.name.downcase == name.downcase }
 
   id = try free_id(Set.new(players.map { |player| player.id }))
-  joined = roster.players.put(conn, Player(id: id, name: name, conn: conn, pose: pose))
+  joined = roster.players.put(conn, Player(id: id, name: name, pose: pose))
   ok(Joined(roster: Roster(players: joined), id: id))
 end
 
@@ -46,6 +45,8 @@ def move(roster: Roster, conn: Int, pose: Pose) -> Roster
 end
 
 def count(roster: Roster) -> Int = roster.players.size
+
+def online(roster: Roster) -> List[Player] = roster.players.values
 
 private
 

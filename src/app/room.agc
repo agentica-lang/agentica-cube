@@ -31,18 +31,19 @@ module Room
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Join(conn, name, reply) end
   end
 
-  ## Frees the entry of the connection, once; the cast waits for a place in a full inbox until the room is gone.
+  ## Frees the entry of the connection, once. A full inbox is waited for again; a room that is gone needs no leave.
   def leave(room: Ref, conn: Int) -> Void
-    sent = Actor.cast(room.address, Msg.Leave(conn))
-    while not sent.ok? and room.task.alive?
-      sent = Actor.cast(room.address, Msg.Leave(conn))
+    waiting = true
+    while waiting
+      case Actor.cast(room.address, Msg.Leave(conn))
+        ok(_) -> waiting = false
+        error(e) -> waiting = e.is_a?("channel.timeout")
+      end
     end
   end
 
-  ## Never waits: a pose that finds the inbox full is dropped.
-  def move(room: Ref, conn: Int, pose: Players.Pose) -> Void
-    _ = Actor.cast(room.address, Msg.Move(conn, pose), 0)
-  end
+  ## Whether the room took the pose: it never waits, and a pose that finds the inbox full is dropped.
+  def move(room: Ref, conn: Int, pose: Players.Pose) -> Bool = Actor.cast(room.address, Msg.Move(conn, pose), 0).ok?
 
   def roster(room: Ref) -> Result[Players.Roster]
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Roster(reply) end

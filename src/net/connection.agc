@@ -50,11 +50,11 @@ def session(conn: Dock.Conn, shared: Shared) -> Result[Void]
   end
 end
 
-# The room is not answering: the server is ending, and there is nobody to tell.
+# A room that does not answer in time is busy: the client is told so, and the server goes on.
 def asked(answer: Result[App.Entry]) -> Result[App.Entry]
   case answer
     ok(entry) -> ok(entry)
-    error(_) -> error("room unavailable", kind: "net.room")
+    error(_) -> error("server busy")
   end
 end
 
@@ -123,40 +123,42 @@ def read_session(play: Play, opened: Protocol.Frames) -> Result[Void]
   ok()
 end
 
-# The pose the client has, as far as the server knows, after one more frame.
+# The pose the client has, as far as the room knows, after one more frame. The id field of 0x08 is ignored: the
+# connection says who moves.
 def handle(play: Play, packet: Bytes, last: App.Pose) -> Result[App.Pose]
   case packet[0]
     0 -> error("unexpected identification")
-    8 -> follow(play, try Protocol.decode_client(packet), last)
+    8 -> move(play, pose_of(Protocol.decode_pose(packet)), last)
     _ -> ok(last)
   end
 end
 
-# The id field of the packet is ignored: the connection says who moves.
-def follow(play: Play, packet: Protocol.ClientPacket, last: App.Pose) -> Result[App.Pose]
-  case packet
-    Protocol.ClientPacket.Move(wire) ->
-      pose = App.Pose(x: wire.x, y: wire.y, z: wire.z, yaw: wire.yaw, pitch: wire.pitch)
-      move(play, pose, last)
-    _ -> ok(last)
-  end
+def pose_of(wire: Protocol.ClientPose) -> App.Pose
+  App.Pose(x: wire.x, y: wire.y, z: wire.z, yaw: wire.yaw, pitch: wire.pitch)
 end
 
 # An equal pose is dropped, an allowed one goes to the room, and one too far out sends the player back to the spawn.
+# The pose to compare with moves only when the room took it, so a dropped one is sent again by the next packet.
 def move(play: Play, pose: App.Pose, last: App.Pose) -> Result[App.Pose]
   return ok(last) if pose == last
 
-  if App.allowed?(play.welcome.level, pose)
-    App.Room.move(play.shared.room, play.conn.id, pose)
-    return ok(pose)
-  end
+  room = play.shared.room
+  return ok(if_taken(App.Room.move(room, play.conn.id, pose), pose, last)) if App.allowed?(play.welcome.level, pose)
 
   spawn = play.welcome.spawn
-  App.Room.move(play.shared.room, play.conn.id, spawn)
+  taken = App.Room.move(room, play.conn.id, spawn)
   sent = Dock.send(play.conn, App.teleport_packet(spawn))
   return error("connection closed", kind: "net.closed") if not sent.ok?
 
-  ok(spawn)
+  ok(if_taken(taken, spawn, last))
+end
+
+def if_taken(taken: Bool, pose: App.Pose, last: App.Pose) -> App.Pose
+  if taken
+    pose
+  else
+    last
+  end
 end
 
 # One deadline for the whole identification: a client that sends a byte at a time gets no more time.

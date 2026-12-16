@@ -2,7 +2,7 @@ import App from "../../src/app/app"
 import Net from "../../src/net/net"
 import Players from "../../src/players/players"
 import {
-  connect, identify_as, read_frame, read_join, read_until_closed, send, start, tasks_back_to?, wait_for_log, with_log,
+  connect, identify_as, read_frame, read_join, read_until_closed, send, start, wait_for_log, with_log,
 } from "../support/client"
 import {hex, padded_text} from "../support/hex"
 
@@ -42,8 +42,7 @@ def test_a_pose_far_outside_gets_a_teleport_to_the_spawn() -> Result[Void]
   try send(client, pose("00 40") + pose("00 41") + pose("7f 00"))
   try Test.eq(read_frame(client), ok(hex("08 ff 00 50 00 d3 00 70 00 00")))
   roster = try App.Room.roster(server.room)
-  # dock counts the connections of a server from 1
-  try Test.eq(Players.find(roster, 1).unwrap!.pose.x, 80)
+  try Test.eq(Players.online(roster).map { |player| player.pose.x }, [80])
   Net.stop(server)
 end
 

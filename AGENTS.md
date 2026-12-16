@@ -63,13 +63,13 @@ src/
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
 │   ├── name.agc               the name rule
-│   ├── pose.agc               position and orientation in wire units, and the bounds of a position
+│   ├── pose.agc               position and orientation of a player
 │   └── roster.agc             ids 0 to 126, names unique ignoring case, join, leave, find, move
 ├── app/                       use cases
 │   ├── app.agc                facade
 │   ├── admission.agc          who may join: the version and the name of an identification
 │   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
-│   ├── movement.agc           the spawn pose, whether a level allows a pose, the teleport packet
+│   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   └── room.agc               the room actor: owns the level and the roster; join, leave, move, roster
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
@@ -149,9 +149,9 @@ main.agc, tests/            may import everything
   the server to the room task, so a crash of the room ends the server with an error; `Net.stop` ends dock, then the
   room.
 - Net, pose (0x08): the id field is ignored. The connection drops a pose equal to the last one, casts the others
-  into the room (a full mailbox drops the move: poses are soft state), and answers a pose more than 128 blocks outside
-  the level, on any side, with a teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes
-  the spawn as the pose. Every frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as
+  into the room (a full mailbox drops the move: poses are soft state, and a dropped pose is not remembered as the last,
+  so the next equal one is sent again), and answers a pose more than 128 blocks outside the level, on any side, with a
+  teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes the spawn as the pose. Every frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as
   many); an empty bucket is a kick, with no warning.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.

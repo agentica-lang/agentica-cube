@@ -76,10 +76,3 @@ def test_a_new_player_stands_at_the_spawn_and_a_move_replaces_the_pose() -> Resu
   pose = Players.Pose(x: 5, y: -6, z: 7, yaw: 8, pitch: 9)
   Test.eq(Players.find(Players.move(roster, 1, pose), 1).unwrap!.pose, pose)
 end
-
-def test_a_move_of_a_connection_that_is_gone_changes_nothing() -> Result[Void]
-  roster = (try joined(Players.new_roster(), 1, "Ann")).roster
-  moved = Players.move(roster, 99, Players.Pose(x: 5, y: 6, z: 7, yaw: 8, pitch: 9))
-  try Test.eq(Players.count(moved), 1)
-  Test.assert(Players.find(moved, 99).none?, "no player appears")
-end

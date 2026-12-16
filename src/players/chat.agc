@@ -4,9 +4,6 @@ import Regex from "std/regex"
 
 LINE_SIZE = 64
 
-## A colour code is `&` and the hex digit after it; a `&` with none after it goes alone. One pass, so no `&` is left.
-def clean(text: String) -> String = Regex.replace(text, /&[0-9A-Fa-f]?/, "").unwrap!.strip
-
 ## `name: text` in pieces of 64 characters, in order; none when the text is empty once cleaned.
 def lines(name: String, text: String) -> List[String]
   said = clean(text)
@@ -22,3 +19,8 @@ def lines(name: String, text: String) -> List[String]
 
   pieces
 end
+
+private
+
+## A colour code is `&` and the hex digit after it; a `&` with none after it goes alone. One pass, so no `&` is left.
+def clean(text: String) -> String = Regex.replace(text, /&[0-9A-Fa-f]?/, "").unwrap!.strip

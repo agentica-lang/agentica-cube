@@ -1,6 +1,6 @@
 import Crowds from "../../../src/app/crowd"
 import Players from "../../../src/players/players"
-import {hex, padded_text} from "../../support/hex"
+import {hex, notice, padded_text, said} from "../../support/hex"
 
 def pose(x: Int) -> Players.Pose = Players.Pose(x: x, y: 211, z: 112, yaw: 1, pitch: 2)
 
@@ -12,8 +12,6 @@ def spawned(id: String, name: String, x: String) -> Bytes
 end
 
 def moved(id: String, x: String) -> Bytes = hex("08 #{id} #{x} 00 d3 00 70 01 02")
-
-def notice(text: String) -> Bytes = hex("0d ff") + padded_text(text, 64)
 
 def block(block: String) -> Bytes = hex("06 00 01 00 05 00 02 #{block}")
 
@@ -184,8 +182,6 @@ def test_a_player_that_left_before_the_tick_is_not_sent() -> Result[Void]
   try Test.eq(Crowds.tick(left.crowd).deliveries, [])
   Test.eq(Crowds.tick(Crowds.move(left.crowd, 2, pose(5))).deliveries, [])
 end
-
-def said(id: String, text: String) -> Bytes = hex("0d #{id}") + padded_text(text, 64)
 
 def test_a_line_goes_to_every_player_that_is_shown_the_sender_included() -> Result[Void]
   crowd = Crowds.ready(try loading(3), 1).crowd

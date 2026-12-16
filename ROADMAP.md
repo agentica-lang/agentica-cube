@@ -225,13 +225,13 @@ Goal: several players see each other and the same level.
 - Design, join: `join` is one room call that registers the connection and returns the level snapshot and the id. The
   player is then loading: nothing from the room may reach it until the connection has handed the level to dock's outbox
   (compression and the write run in the connection's task, off the room) and cast `ready`, which is never lost, as an
-  edit. The room keeps the block changes of a loading player, in order. On `ready` it sends them, then a 0x07 for each
-  other player that is ready, at its current pose, in one `Dock.send`, and sends the 0x07 of this player to the others
-  that are ready. Poses are not kept for a loading player. A player that leaves while loading was never shown, so
-  nobody gets its despawn. The room is one actor, so a despawn goes out before the spawn that reuses its id. Which
-  packets go to whom is `app/crowd.agc`: pure, with the roster, the loading players and the movers, and it returns
-  deliveries (bytes for a connection); the room only sends them. A broadcast is encoded once and the same bytes go to
-  everyone.
+  edit. The room keeps the block changes of a loading player, in order. On `ready` it sends the notice of the arrival
+  (phase 6), the kept changes, then a 0x07 for each other player that is ready, at its current pose, in one
+  `Dock.send`, and sends the 0x07 of this player and the notice to the others that are ready. Poses are not kept for a
+  loading player. A player that leaves while loading was never shown, so nobody gets its despawn. The room is one
+  actor, so a despawn goes out before the spawn that reuses its id. Which packets go to whom is `app/crowd.agc`: pure,
+  with the roster, the loading players and the movers, and it returns deliveries (bytes for a connection); the room
+  only sends them. A broadcast is encoded once and the same bytes go to everyone.
 - Design, block changes: an edit that changes a block is sent as 0x06 to every ready player, the sender included, and
   kept for the loading ones. An edit that does not (refused, or the same block over itself) is answered to the sender
   only, as in phase 4 (kept for it while it loads).
@@ -282,29 +282,31 @@ Goal: players talk to each other.
 - Includes: 0x0d from the client; the text of a message cleaned; lines of at most 64 characters, long text split;
   a broadcast with the sender's id; notices for a join and a leave with id 255; messages count in the packet bucket of
   phase 3.
-- Design: chat is a module of `players` (`chat.agc`), not a context: no state, two small functions. It becomes a context
-  with commands, channels or history. The room holds no chat state: `Crowds.say` turns a message into deliveries.
+- Design: chat is a module of `players` (`chat.agc`), not a context: no state, two small functions. It becomes a
+  context with commands, channels or history. The room holds no chat state: `Crowds.say` turns a message into
+  deliveries.
 - Leaves out: commands, private messages, history.
 - Packets: 0x0d both ways.
 - Decided: a line is `Name: text` as 0x0d with the sender's roster id, to every ready player, the sender included. A
-  loading player misses it: chat is not kept for it. `&` colour codes are stripped from client chat: each `&` goes with
-  the hex digit after it, in one pass, so `&c`, `&&cc` and a lone `&` leave no `&`; the text is then trimmed and an
-  empty one sends nothing. A byte of a message that is not printable ASCII becomes `?` and the player is not kicked: a
-  ClassiCube player who types an accent must not lose the connection (this replaces "are refused"; names keep the
-  strict rule). A line over 64 characters is cut in pieces of 64 bytes, in order, with no word wrapping and no prefix
-  on the later ones; they go in one send. Notices use id 255, which the client paints yellow itself, so no `&e` of
-  ours: `Name joined` goes to every ready player, the new one included, when it is ready, and `Name left` to the others
-  when a player that was shown leaves. The unused byte of the client's 0x0d is ignored and a text starting with `/` is
-  plain text. A message is cast like an edit: never lost, and a room that does not take it is "server busy". It costs a
-  token of the packet bucket as every frame, with no other limit. The text of a message is not logged.
+  loading player misses it: chat is not kept for it. `&` colour codes are stripped from client chat (ClassiCube sends a
+  typed `&c` as `%c`, which is ordinary text here, as in "100% de"): each `&` goes with the hex digit after it, in one
+  pass, so `&c`, `&&cc` and a lone `&` leave no `&`; the text is then trimmed and an empty one sends nothing. A byte of
+  a message that is not printable ASCII becomes `?` and the player is not kicked: a ClassiCube player who types an
+  accent must not lose the connection (this replaces "are refused"; names keep the strict rule). A line over 64
+  characters is cut in pieces of 64 bytes, in order, with no word wrapping and no prefix on the later ones; they go in
+  one send. Notices use id 255, which the client paints yellow itself, so no `&e` of ours: `Name joined` goes to every
+  ready player, the new one included, when it is ready, and `Name left` to the others when a player that was shown
+  leaves. The unused byte of the client's 0x0d is ignored and a text starting with `/` is plain text. A message is cast
+  like an edit: never lost, and a room that does not take it is "server busy". It costs a token of the packet bucket as
+  every frame, with no other limit. The text of a message is not logged.
 - Automated: unit tests of the text rule (colour codes, `&&cc`, a lone `&`, only spaces, the bytes that become `?`),
   of the split (64, 65 and the longest case), of the decoder and of the crowd (who gets a line and a notice: the
   loading, the sender, a player never shown); over real TCP, A says "hello" and B receives the 66 bytes written by
   hand, and a byte above 0x7E arrives as `?` with the sender still connected. The functional helpers now read the
   notice of the player's own arrival.
-- Manual, to do with ClassiCube 1.4.0: messages show with names; the join and leave notices are yellow; a message
-  starting with `/` is shown as text; a typed accent shows as `?` (the bytes it sends are not verified); a line over 64
-  characters shows in two pieces.
+- Manual, done with two ClassiCube 1.4.0 clients: messages show with names in both directions, and `Alex left` shows
+  in yellow. To do by hand: a typed accent shows as `?` (the bytes it sends are not verified), and a message that
+  starts with `/` is shown as text.
 - Risks: a client that writes accents in another encoding shows `?` for each byte of it.
 - Done: the decoder of the client's packets is cut to what the server uses (`decode_identification`, `decode_edit`,
   `decode_pose`, `decode_chat`); the one-for-all `decode_client` and the client packet enum moved to the test support,

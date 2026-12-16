@@ -1,10 +1,10 @@
 import Net from "../../src/net/net"
 import {
-  connect, identify_as, ends_with, read_arrival, read_frame, read_join, read_until_closed, said, send, start,
-  tasks_back_to?, wait_for_log, with_log,
+  connect, identify_as, ends_with, read_arrival, read_frame, read_join, read_until_closed, send, start, tasks_back_to?,
+  wait_for_log, with_log,
 } from "../support/client"
 import {level_stream} from "../support/wire"
-import {hex, padded, padded_text} from "../support/hex"
+import {hex, notice, padded, padded_text} from "../support/hex"
 
 struct Bad
   bytes: Bytes
@@ -84,8 +84,8 @@ def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Resul
   server = start(small_level())
   client = connect(server)
   try send(client, steve() + steve())
-  try read_join(client)
-  try ends_with(read_until_closed(client), kick("unexpected identification"))
+  try read_arrival(client)
+  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
   Net.stop(server)
 end
 
@@ -93,9 +93,9 @@ def test_a_packet_cut_after_the_identification_is_completed_by_the_next_write() 
   server = start(small_level())
   client = connect(server)
   try send(client, steve() + hex("08"))
-  try read_join(client)
+  try read_arrival(client)
   try send(client, hex("ff 00 50 00 d3 00 70 00 00") + steve())
-  try ends_with(read_until_closed(client), kick("unexpected identification"))
+  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
   Net.stop(server)
 end
 
@@ -111,9 +111,9 @@ def refused(events: Channel[String]) -> Result[Void]
   ]
     client = connect(server)
     try send(client, steve())
-    try read_join(client)
+    try read_arrival(client)
     try send(client, pose() + bad.bytes)
-    try ends_with(read_until_closed(client), kick(bad.reason))
+    try Test.eq(read_until_closed(client), ok(kick(bad.reason)))
     try wait_for_log(events, "refused")
     try wait_for_log(events, "left")
   end
@@ -128,7 +128,7 @@ def idles(events: Channel[String]) -> Result[Void]
   client = connect(server)
   try send(client, steve())
   try read_join(client)
-  try Test.eq(read_until_closed(client), ok(said("ff", "Steve joined")))
+  try Test.eq(read_until_closed(client), ok(notice("Steve joined")))
   try wait_for_log(events, "connection lost")
   Net.stop(server)
 end

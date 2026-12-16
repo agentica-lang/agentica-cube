@@ -46,7 +46,8 @@ def join(crowd: Crowd, conn: Int, name: String, pose: Players.Pose) -> Result[En
   ok(Entered(crowd: crowd.with(roster: joined.roster, loading: loading), id: joined.id))
 end
 
-## The player has the level: it gets the block changes kept for it and then each other player, and they get it.
+## The player has the level: it gets the notice of its arrival, the block changes kept for it and then each other
+## player; they get it and the notice.
 def ready(crowd: Crowd, conn: Int) -> Update
   case crowd.loading.get(conn)
     none -> nothing(crowd)
@@ -143,9 +144,10 @@ end
 def introduce(crowd: Crowd, conn: Int, kept: List[Bytes]) -> Update
   me = Players.find(crowd.roster, conn).unwrap!
   others = shown(crowd).select { |player| player.conn != conn }
-  here = spawn_packet(me)
-  seen = [notice("#{me.name} joined")] + kept + others.map { |player| spawn_packet(player) }
-  announced = others.map { |player| Delivery(conn: player.conn, bytes: here + notice("#{me.name} joined")) }
+  joined = notice("#{me.name} joined")
+  here = spawn_packet(me) + joined
+  seen = [joined] + kept + others.map { |player| spawn_packet(player) }
+  announced = others.map { |player| Delivery(conn: player.conn, bytes: here) }
   Update(crowd: crowd, deliveries: deliver(conn, seen) + announced)
 end
 

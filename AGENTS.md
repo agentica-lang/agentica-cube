@@ -54,7 +54,7 @@ src/
 │   ├── frame.agc              client packet sizes by id, incremental reader
 │   ├── level_stream.agc       blocks to count, gzip (through Lazy) and chunks of 1024 with the percent
 │   ├── numbers.agc            the wire's shorts and bytes, read and written
-│   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message turns other bytes into `?`
+│   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message maps other bytes to `?`
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
 │   ├── block.agc              the block ids of the flat level, air, the range a player may create
@@ -83,9 +83,10 @@ tests/
 ├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
                                multiplayer_test.agc, consistent_join_test.agc, chat_test.agc: real TCP on port 0
-└── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
-                               bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
-                               with their bytes)
+└── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (the
+                               client packets as a test type, to bytes and back; server packets from bytes; the level
+                               stream), hex.agc (hex bytes, the 0x0d packet of a message or notice), vectors.agc
+                               (packets with their bytes)
 scripts/                       tools in Agentica: coverage.agc (the gate), coverage_gate.agc and its test
 ```
 
@@ -180,8 +181,8 @@ main.agc, tests/            may import everything
   answered to the sender only, with the block that is really there; one outside the level is ignored. The rules (mode 0
   or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are `World.apply`, which returns the
   same level for a refused edit. The packet bucket is the only limit on edits.
-- Chat: the connection casts the text of a message into the room (`Room.say`) like an edit, never lost; a room that does
-  not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready player, the
+- Chat: the connection casts the text of a message into the room (`Room.say`) like an edit, never lost; a room that
+  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready player, the
   sender included, and keeps nothing for the loading ones. The text rule is `players/chat.agc`: each `&` goes with the
   hex digit after it, one pass, then trim; an empty text sends nothing; a line over 64 characters is cut in pieces of
   64 with no prefix on the later ones, sent in one `Dock.send`. The decoder turns a byte that is not printable ASCII

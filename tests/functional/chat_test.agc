@@ -1,6 +1,6 @@
 import Net from "../../src/net/net"
-import {joined, read_frame, said, send, start} from "../support/client"
-import {hex, padded} from "../support/hex"
+import {joined, read_frame, send, start} from "../support/client"
+import {hex, padded, said} from "../support/hex"
 
 def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length", "6"]
 

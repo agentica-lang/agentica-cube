@@ -91,9 +91,6 @@ def ends_with(read: Result[Bytes], tail: Bytes) -> Result[Void]
   Test.eq(data.slice(data.length - tail.length, tail.length), tail)
 end
 
-## The packet of a notice or a message: the id of the sender and the text, padded.
-def said(id: String, text: String) -> Bytes = hex("0d #{id}") + padded_text(text, 64)
-
 ## A player that has the level and itself: the join read to its end.
 def joined(server: Net.Server, name: String) -> Result[TCP.Socket]
   client = connect(server)

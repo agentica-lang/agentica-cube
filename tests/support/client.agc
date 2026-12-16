@@ -84,11 +84,15 @@ def read_arrival(socket: TCP.Socket) -> Result[List[Bytes]]
   ok(frames)
 end
 
-## What the server sent until it closed ends with `tail`: a notice or a message sent by the room may come before it.
-def ends_with(read: Result[Bytes], tail: Bytes) -> Result[Void]
-  data = try read
-  try Test.assert(data.length >= tail.length, "the server sent at least the tail")
-  Test.eq(data.slice(data.length - tail.length, tail.length), tail)
+## The server sends `packet` and closes. What the room sends may come before it or after it.
+def closes_with(socket: TCP.Socket, packet: Bytes) -> Result[Void]
+  found = false
+  while not found
+    found = try read_frame(socket) == packet
+  end
+
+  _ = try read_until_closed(socket)
+  ok()
 end
 
 ## A player that has the level and itself: the join read to its end.

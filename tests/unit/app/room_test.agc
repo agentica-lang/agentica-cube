@@ -271,3 +271,12 @@ def test_an_edit_that_changes_nothing_is_not_handed_over() -> Result[Void]
   try Test.eq((try App.Room.handover(room)).rows, Set.new([]))
   App.Room.stop(room)
 end
+
+def test_a_dismissal_reaches_every_player_that_joined_the_loading_one_too() -> Result[Void]
+  room = started()
+  seen: Channel[Bytes] = Channel.new()
+  try App.Room.join(room, 1, "Ann") do |bytes| _ = seen.send(bytes, 0) end
+  try App.Room.dismiss(room, "Server stopped")
+  try Test.eq(seen.recv(1_000), ok(hex("0e") + padded_text("Server stopped", 64)))
+  App.Room.stop(room)
+end

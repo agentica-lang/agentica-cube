@@ -156,6 +156,6 @@ def test_stop_ends_the_sessions_and_their_pings() -> Result[Void]
   try send(client, steve())
   try read_arrival(client)
   try Net.stop(server)
-  try Test.eq(read_until_closed(client), ok("".bytes))
+  try Test.eq(read_until_closed(client), ok(hex("0e") + padded_text("Server stopped", 64)))
   Test.assert(tasks_back_to?(before), "no task is left")
 end

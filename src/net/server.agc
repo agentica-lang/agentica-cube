@@ -25,9 +25,10 @@ def start(config: Config, store: App.Store, clock: Fn[Int]) -> Result[Server]
   end
 end
 
-## Ends the connections, saves what changed last, then ends the room and closes the store. A crash of the room has
-## ended the server already, and is the error.
+## Tells the players why, ends the connections, saves what changed last, then ends the room and closes the store. A
+## crash of the room has ended the server already, and is the error.
 def stop(server: Server) -> Result[Void]
+  _ = App.Room.dismiss(server.room, "Server stopped")
   stopped = Dock.stop(server.dock)
   saved = App.Saver.stop(server.saver)
   ended = App.Room.stop(server.room)
@@ -42,6 +43,9 @@ def wait(server: Server) -> Result[Void] = Dock.wait(server.dock)
 
 private
 
+# What dock gives the clients to read the reason before it closes them.
+GRACE_MS = 1_000
+
 def listen(config: Config, store: App.Store, level: App.Level, clock: Fn[Int]) -> Result[Server]
   room = App.Room.start(level, config.tick_ms)
   shared = Connection.Shared(config: config, room: room, clock: clock)
@@ -50,6 +54,7 @@ def listen(config: Config, store: App.Store, level: App.Level, clock: Fn[Int]) -
     host: config.host,
     max_connections: config.max_connections,
     idle_ms: config.idle_ms,
+    grace_ms: GRACE_MS,
   )
 
   dock = Dock.on_close(options) do |conn| App.Room.leave(room, conn.id) end

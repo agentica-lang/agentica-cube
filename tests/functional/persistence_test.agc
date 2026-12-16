@@ -1,11 +1,12 @@
 import Net from "../../src/net/net"
 import Storage from "../../src/storage/storage"
 import {
-  connect, identify_as, joined, read_frame, read_join, send, start_over, try_start, wait_for_log, with_log,
+  closes_with, connect, identify_as, joined, read_frame, read_join, read_until, send, start_over, try_start,
+  wait_for_log, with_log,
 } from "../support/client"
 import {within} from "../support/folder"
 import Memory from "../support/memory_store"
-import {hex} from "../support/hex"
+import {hex, padded_text} from "../support/hex"
 import {level_stream} from "../support/wire"
 
 def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length", "6"]
@@ -120,4 +121,19 @@ def test_a_saver_that_crashed_ends_the_server_and_the_stop_says_so_and_closes_th
     Await.Done(result) -> Test.error?(result)
     Await.TimedOut -> error("the server did not end")
   end
+end
+
+def test_a_stop_tells_every_player_why_and_keeps_the_edit_made_before_it() -> Result[Void]
+  place = Memory.new_place()
+  server = start_over(Memory.open(place), small_level())
+  bob = try joined(server, "Bob")
+  ann = try joined(server, "Ann")
+  try send(ann, hex("05 00 01 00 05 00 02 01 07"))
+  try read_until(ann, hex("06 00 01 00 05 00 02 07"))
+  try Net.stop(server)
+  reason = hex("0e") + padded_text("Server stopped", 64)
+  try closes_with(ann, reason)
+  try closes_with(bob, reason)
+  loaded = try Memory.open(place).load.call()
+  Test.eq(loaded.unwrap!.rows.get(5 * 6 + 2).unwrap![1], 7)
 end

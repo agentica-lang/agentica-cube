@@ -15,24 +15,16 @@ struct Edit
   block: Int
 end
 
-## The level with the edit made, or why it is refused. Layer 0 is the bedrock of the world: it never changes.
-def apply(level: Levels.Level, edit: Edit) -> Result[Levels.Level]
-  return error("outside the level") if not Levels.inside?(level, edit.x, edit.y, edit.z)
-  return error("bottom layer") if edit.y == 0
+## The level with the edit made, or the same level when it is refused. The position is inside the level. Layer 0 is
+## the bedrock of the world: it never changes.
+def apply(level: Levels.Level, edit: Edit) -> Levels.Level
+  return level if edit.y == 0
 
-  if edit.mode == CREATE
-    create(level, edit)
+  if edit.mode == CREATE and edit.block >= Block.FIRST_PLACEABLE and edit.block <= Block.LAST_PLACEABLE
+    Levels.put(level, edit.x, edit.y, edit.z, edit.block)
   elsif edit.mode == DESTROY
-    ok(Levels.put(level, edit.x, edit.y, edit.z, Block.AIR))
+    Levels.put(level, edit.x, edit.y, edit.z, Block.AIR)
   else
-    error("unknown mode")
+    level
   end
-end
-
-private
-
-def create(level: Levels.Level, edit: Edit) -> Result[Levels.Level]
-  return error("block not allowed") if edit.block < Block.FIRST_PLACEABLE or edit.block > Block.LAST_PLACEABLE
-
-  ok(Levels.put(level, edit.x, edit.y, edit.z, edit.block))
 end

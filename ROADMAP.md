@@ -196,8 +196,8 @@ Goal: the client edits the level and the server has the last word.
 - Manual: placing and breaking work, a block placed on the bottom layer or outside the level is put back.
 - Risks: the client applies an edit before the server answers, so a refusal must always be answered.
 - Decided: blocks 1 to 49 may be created and that layer y=0 cannot be broken.
-- Done: `World.apply` returns the new level or a refusal: outside the level, y=0 (neither broken nor built on), mode
-  other than 0 or 1, block outside 1 to 49 to create; a destroy makes air and ignores the block; placing over a block
+- Done: `World.apply` assumes a position inside the level (the room checked it) and returns the same level when the
+  edit is refused: y=0 (neither broken nor built on), mode other than 0 or 1, block outside 1 to 49 to create; a destroy makes air and ignores the block; placing over a block
   is allowed. At join the connection gives the room a function that sends bytes to its client, and the room answers
   an edit through it with 0x06 holding the block that is really there, for an accepted and a refused edit alike; an
   edit outside the level has no block to answer and is ignored. The next phase broadcasts through the same function.
@@ -205,9 +205,9 @@ Goal: the client edits the level and the server has the last word.
   so an edit is never dropped silently. A later join gets the edited level, since the welcome holds the level of the
   room. Edits only cost a token of the packet bucket. 100,000 edits through the room on the default level, each
   answered with 0x06, took about 0.5 s. The compressed level is still not cached.
-- Manual with ClassiCube 1.4.0, to do: place and break blocks (the client shows the block the server confirms), break
-  on the bottom layer (the block is put back), place a block against the sky and at the edge of the level, and
-  rejoin to see the edits stay.
+- Manual, done with ClassiCube 1.4.0: breaking a block and placing a stone both stay on the screen, and a second
+  player who joins after the first left sees the hole and the stone. To do by hand: an edit of the bottom layer is put
+  back.
 
 ## Phase 5: multiplayer and broadcast
 

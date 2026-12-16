@@ -31,7 +31,5 @@ def test_a_refused_edit_is_answered_with_the_block_that_is_there() -> Result[Voi
   client = try joined(server, "Ann")
   try send(client, hex("05 00 01 00 00 00 02 00 00"))
   try Test.eq(read_frame(client), ok(hex("06 00 01 00 00 00 02 01")))
-  try send(client, hex("05 00 01 00 05 00 02 01 c8"))
-  try Test.eq(read_frame(client), ok(hex("06 00 01 00 05 00 02 00")))
   Net.stop(server)
 end

@@ -108,7 +108,7 @@ module Room
       some(send) ->
         return state if not World.inside?(state.level, edit.x, edit.y, edit.z)
 
-        level = World.apply(state.level, edit).unwrap_or(state.level)
+        level = World.apply(state.level, edit)
         change = Protocol.BlockChange(x: edit.x, y: edit.y, z: edit.z, block: World.get(level, edit.x, edit.y, edit.z))
         send.call(Protocol.encode_server(Protocol.ServerPacket.Block(change)))
         state.with(level: level)

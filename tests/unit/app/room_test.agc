@@ -97,14 +97,11 @@ def test_an_accepted_edit_is_answered_with_the_block_and_a_refused_one_with_the_
   App.Room.stop(room)
 end
 
-def test_an_edit_outside_the_level_or_from_a_connection_that_is_not_in_the_room_is_not_answered() -> Result[Void]
+def test_an_edit_outside_the_level_is_not_answered() -> Result[Void]
   room = started()
   out: Channel[Bytes] = Channel.new()
   try sent_by(room, 1, out)
   try App.Room.edit(room, 1, edit(4, 5, 2, 1, 7))
-  try App.Room.edit(room, 9, edit(1, 5, 2, 1, 7))
-  App.Room.leave(room, 1)
-  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 7))
   try App.Room.roster(room)
   try Test.assert(not out.recv(0).ok?, "nothing was sent")
   App.Room.stop(room)

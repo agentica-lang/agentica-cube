@@ -161,8 +161,8 @@ main.agc, tests/            may import everything
   connection gives the room a function that writes bytes to its client (`Dock.send`, never waits): the room does not
   know dock, and it is the only way out of the room. The room answers every edit inside the level with 0x06 holding
   the block that is really there, accepted or refused; one outside the level has no block to answer and is ignored.
-  The rules (inside, mode 0 or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are
-  `World.apply`. The packet bucket is the only limit on edits.
+  The rules (mode 0 or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are
+  `World.apply`, which returns the same level for a refused edit. The packet bucket is the only limit on edits.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

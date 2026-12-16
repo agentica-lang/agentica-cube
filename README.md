@@ -26,10 +26,10 @@ anti-cheat.
 
 The client is [ClassiCube](https://github.com/ClassiCube/ClassiCube), unmodified. The server runs with `make run` and
 listens on `127.0.0.1:25565` (`make run OPTS="--help"` lists the options); a fresh clone runs `make install` first. In
-the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. The client loads a
-flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it), stands on the grass at its middle and stays
-connected while it is idle; nothing it does has an effect yet. The identification and the level were checked with
-hand-written bytes in the tests; the check with a real ClassiCube client has not been done yet.
+the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. The client
+loads a flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it, at most 256 each), stands on the
+grass at its middle and stays connected while it is idle; nothing it does has an effect yet. This was checked with
+ClassiCube 1.4.0 and, in the tests, with hand-written bytes.
 
 ## References
 

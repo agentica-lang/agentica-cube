@@ -1,8 +1,8 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 and 2. What the project is:
-[README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
+CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 and 2. What the
+project is: [README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs. No dates and no
 estimates. The design that spans phases is kept in the phase that builds it.
@@ -81,7 +81,7 @@ Where the sources disagree:
   The server keeps the byte it receives and never converts, so the difference does not matter.
 - Last chunk: the wiki.vg rendering says to strip trailing zeros; the length field is exact, and ClassiCube uses it.
 
-## Phase 1: TCP connection and handshake (done, the ClassiCube check is still to do)
+## Phase 1: TCP connection and handshake (done)
 
 Goal: ClassiCube connects, the two identification packets are exchanged, and the server ends the session with a
 readable reason.
@@ -102,12 +102,13 @@ readable reason.
   rejected. Only version 7 is accepted (ClassiCube's own comment says version 5 sends 130 bytes).
 - Done: the name rule is `[A-Za-z0-9_]{1,16}` (uniqueness comes with the roster, phase 3). The defaults are a
   handshake deadline of 10 seconds, 200 connections in total (no limit per address); the name is `minecraft-classic`.
-  Phase 2 replaced the reason sent after a valid identification, "no world yet". The manual check with ClassiCube is not done.
+  Phase 2 replaced the reason sent after a valid identification, "no world yet". ClassiCube 1.4.0 connected with
+  these bytes (the check is under phase 2).
 - Design: dock owns the listener, the sockets (closed once when the handler ends) and the live connections
   (`max_connections`, `Dock.stats`); the handler and its helper task use a socket only through `Dock.recv`, `Dock.send`
   and `Dock.close`. A client's rate buckets belong to its connection task.
 
-## Phase 2: generate and send a flat world (done, the ClassiCube check is still to do)
+## Phase 2: generate and send a flat world (done)
 
 Goal: the client loads a flat level and stands on it.
 
@@ -131,14 +132,14 @@ Goal: the client loads a flat level and stands on it.
   A native mutable buffer was faster per set but needs a copy to snapshot and makes readers race the writer; it stays
   an experiment for phase 8. The level is an immutable value, so a snapshot costs nothing and nobody changes it under
   a reader.
-- Done: the default level is 256 x 64 x 256, grass at y 31, three layers of dirt under it, stone below, the spawn at the
-  middle on the grass, the eye at 51 units above the block. A ping every 5 seconds and an idle limit of 60 seconds
-  (both options, the idle limit must exceed the handshake deadline); a client that sends 0x00 again or an unknown id
-  is closed with a reason. The level is made once at start and shared; each join compresses it again: one join took
-  about 25 ms and 20 at once about 140 ms wall on 8 cores, so the compressed level is not cached. Whether to cache it
-  per level version stays open for phase 4.
-- Manual (still to do): the level appears, the loading bar fills, the player stands on the ground and stays connected
-  for a minute without moving.
+- Done: the default level is 256 x 64 x 256 (each side at most 256), grass at y 31, three layers of dirt under it,
+  stone below, the spawn at the middle on the grass, the eye at 51 units above the block. A ping every 5 seconds (at
+  most 25 s, under the 30 s of ClassiCube) and an idle limit of 60 seconds, both options; a client that sends 0x00
+  again or an unknown id is closed with a reason. The level is made once at start and shared; each join compresses it
+  again: one join took about 25 ms and 20 at once about 140 ms wall on 8 cores, and one at 256 x 256 x 256 (16 MiB)
+  about 125 ms, so the compressed level is not cached. Whether to cache it per level version stays open for phase 4.
+- Manual, done with ClassiCube 1.4.0: the level loads, the player stands at (128, 32, 128) and stays connected for
+  about 50 seconds without moving.
 
 ## Phase 3: player movement
 

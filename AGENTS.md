@@ -11,8 +11,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
-  `--ping-ms`, `--idle-ms`); `make run OPTS="--port 0"` takes a
-  free port. Ctrl-C or SIGTERM stops it.
+  `--ping-ms`, `--idle-ms`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
 
 ## Tests and checks
 
@@ -76,8 +75,8 @@ tests/
 ├── unit/                      mirrors src/: app, players, protocol, world, config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
-                               bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets with their
-                               bytes)
+                               bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
+                               with their bytes)
 scripts/                       tools in Agentica: coverage.agc (the gate), coverage_gate.agc and its test
 ```
 
@@ -136,8 +135,8 @@ main.agc, tests/            may import everything
   `max_connections` without a reason.
 - Net, after the identification: the bytes that came with it in the same read pass to the session with the reader
   state. One ping task per client, cancelled when the session ends; tests check `Task.pending_count` after the end.
-  `--idle-ms` is dock's `idle_ms` (a read that waits that long closes the socket) and must be more than
-  `--handshake-ms`, so it never fires before the deadline of the handshake.
+  `--idle-ms` is dock's `idle_ms` (a read that waits that long closes the socket). `--ping-ms` stays under
+  the 30 s after which ClassiCube drops a silent server.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

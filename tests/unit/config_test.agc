@@ -37,10 +37,9 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--handshake-ms", "3600001"],
     ["--max-connections", "0"],
     ["--height", "1"],
-    ["--width", "1025"],
+    ["--width", "257"],
     ["--ping-ms", "0"],
-    ["--idle-ms", "10000"],
-    ["--handshake-ms", "60000"],
+    ["--ping-ms", "25001"],
     ["--unknown", "1"],
   ]
 

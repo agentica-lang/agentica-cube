@@ -38,7 +38,9 @@ def session(conn: Dock.Conn, config: Config, level: App.Level) -> Result[Void]
 
   hello = Protocol.encode_server(Protocol.ServerPacket.Hello(info))
   joined = try App.join_packets(level, name)
-  try Dock.send(conn, hello + joined)
+  sent = Dock.send(conn, hello + joined)
+  return error("connection closed", kind: "net.closed") if not sent.ok?
+
   pinger = Task.spawn do ping(conn, config.ping_ms) end
   ended = read_session(conn, opened.frames)
   Task.cancel(pinger)

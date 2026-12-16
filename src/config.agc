@@ -37,8 +37,6 @@ def parse(args: List[String]) -> Result[Config]
 
   try wire_text("name", config.server_name)
   try wire_text("motd", config.motd)
-  return error("--idle-ms must be more than --handshake-ms") if config.idle_ms <= config.handshake_ms
-
   ok(config)
 end
 
@@ -46,7 +44,8 @@ private
 
 MAX_PORT = 65_535
 MAX_DEADLINE_MS = 3_600_000
-MAX_SIDE = 1_024
+MAX_SIDE = 256
+MAX_PING_MS = 25_000
 PRINTABLE_64 = /^[ -~]{0,64}$/
 
 def parser() -> OP.Parser
@@ -64,7 +63,7 @@ def parser() -> OP.Parser
       Opt(name: "width", kind: Kind.Int, default: "256", min: some(1), max: some(MAX_SIDE), help: "level size in x"),
       Opt(name: "height", kind: Kind.Int, default: "64", min: some(2), max: some(MAX_SIDE), help: "level size in y"),
       Opt(name: "length", kind: Kind.Int, default: "256", min: some(1), max: some(MAX_SIDE), help: "level size in z"),
-      Opt(name: "ping-ms", kind: Kind.Int, default: "5000", min: some(1), max: some(MAX_DEADLINE_MS)),
+      Opt(name: "ping-ms", kind: Kind.Int, default: "5000", min: some(1), max: some(MAX_PING_MS)),
       Opt(
         name: "idle-ms",
         kind: Kind.Int,

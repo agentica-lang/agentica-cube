@@ -41,5 +41,7 @@ def test_a_level_of_over_one_mebibyte_goes_through() -> Result[Void]
   blocks = (String.from_code(2) * 2_000_000).bytes
   chunks = try LevelStream.level_chunks(blocks)
   try Test.assert(percents(chunks) == percents(chunks).sort(), "the percent never decreases")
-  Test.eq(chunks[chunks.length - 1].percent, 100)
+  try Test.eq(chunks[chunks.length - 1].percent, 100)
+  stream = try level_stream(chunks.map { |chunk| Protocol.encode_server(Protocol.ServerPacket.Chunk(chunk)) })
+  Test.eq(stream.length, 4 + blocks.length)
 end

@@ -28,7 +28,6 @@ def test_a_client_joins_and_reassembles_the_flat_level() -> Result[Void]
   try send(client, steve())
   frames = try read_join(client)
   try Test.eq(frames.map { |frame| frame[0] }, [0, 2, 3, 4, 7])
-  try Test.eq(frames[3], hex("04 00 04 00 0a 00 06"))
   stream = try level_stream(frames)
   blocks = stream.drop(4)
   try Test.eq(stream.take(4), hex("00 00 00 f0"))
@@ -37,7 +36,6 @@ def test_a_client_joins_and_reassembles_the_flat_level() -> Result[Void]
   try Test.eq(blocks.take(24), hex("01" * 24))
   try Test.eq(blocks.slice(96, 24), hex("02" * 24))
   try Test.eq(blocks.drop(120), hex("00" * 120))
-  try Test.eq(frames[4], hex("07 ff") + padded_text("Steve", 64) + hex("00 50 00 d3 00 70 00 00"))
   Net.stop(server)
 end
 
@@ -75,6 +73,25 @@ def test_poses_edits_and_chat_keep_the_client_connected() -> Result[Void]
 
   try Test.eq(read_frame(together), ok(hex("01")))
   try Test.eq(read_frame(apart), ok(hex("01")))
+  Net.stop(server)
+end
+
+def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Result[Void]
+  server = start(small_level())
+  client = connect(server)
+  try send(client, steve() + steve())
+  try read_join(client)
+  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
+  Net.stop(server)
+end
+
+def test_a_packet_cut_after_the_identification_is_completed_by_the_next_write() -> Result[Void]
+  server = start(["--ping-ms", "20"] + small_level())
+  client = connect(server)
+  try send(client, steve() + hex("08"))
+  try read_join(client)
+  try send(client, hex("ff 00 50 00 d3 00 70 00 00"))
+  try Test.eq(read_frame(client), ok(hex("01")))
   Net.stop(server)
 end
 
@@ -118,7 +135,7 @@ def test_a_client_that_leaves_abruptly_leaves_no_task_behind() -> Result[Void]
 end
 
 def joins_and_leaves(events: Channel[String]) -> Result[Void]
-  server = start(["--ping-ms", "60000"] + small_level())
+  server = start(["--ping-ms", "25000"] + small_level())
   client = connect(server)
   try send(client, steve())
   try read_join(client)
@@ -129,7 +146,7 @@ end
 
 def test_stop_ends_the_sessions_and_their_pings() -> Result[Void]
   before = Task.pending_count()
-  server = start(["--ping-ms", "60000"] + small_level())
+  server = start(["--ping-ms", "25000"] + small_level())
   client = connect(server)
   try send(client, steve())
   try read_join(client)

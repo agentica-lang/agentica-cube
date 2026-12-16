@@ -54,7 +54,7 @@ src/
 │   ├── frame.agc              client packet sizes by id, incremental reader
 │   ├── level_stream.agc       blocks to count, gzip (through Lazy) and chunks of 1024 with the percent
 │   ├── numbers.agc            the wire's shorts and bytes, read and written
-│   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message maps other bytes to `?`
+│   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message shows others as `?`
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
 │   ├── block.agc              the block ids of the flat level, air, the range a player may create
@@ -182,7 +182,8 @@ main.agc, tests/            may import everything
   or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are `World.apply`, which returns the
   same level for a refused edit. The packet bucket is the only limit on edits.
 - Chat: the connection casts the text of a message into the room (`Room.say`) like an edit, never lost; a room that
-  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready player, the
+  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready
+  player, the
   sender included, and keeps nothing for the loading ones. The text rule is `players/chat.agc`: each `&` goes with the
   hex digit after it, one pass, then trim; an empty text sends nothing; a line over 64 characters is cut in pieces of
   64 with no prefix on the later ones, sent in one `Dock.send`. The decoder turns a byte that is not printable ASCII

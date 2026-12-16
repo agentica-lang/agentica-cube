@@ -3,9 +3,8 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Players connect with the ClassiCube client, build together in one flat level, see each other move and chat. The level is
-kept in memory: a restart starts again from a flat one. The plan is in [ROADMAP.md](ROADMAP.md), the rules in
-[AGENTS.md](AGENTS.md).
+Players connect with the ClassiCube client, build in one flat level, see each other move and chat. The level is kept in
+memory: a restart starts again from a flat one. Rules for contributors: [AGENTS.md](AGENTS.md).
 
 The purpose is to show what Agentica can do for networking: many TCP connections, each with its own tasks, one owner
 for the shared world, bounded queues, and a server that stays responsive when a client is slow.
@@ -13,28 +12,30 @@ for the shared world, bounded queues, and a server that stays responsive when a 
 ## Scope
 
 The first version speaks Minecraft Classic 0.30, protocol version 7: connect, receive a generated flat world, move,
-place and break blocks, see other players, chat, and keep the world across restarts, then measure how it behaves
-under many clients. The phases are in [ROADMAP.md](ROADMAP.md).
-
-Not in the first version: CPE (Classic Protocol Extensions), public authentication and the server list, web client
-support. These are listed under "Later" in the roadmap. Never in scope: graphics code (the client does that) and
+place and break blocks, see other players, chat, keep the world across restarts, and be measured under many clients.
+Not in it: CPE (Classic Protocol Extensions), public authentication and the server list, web client support (see
+"Later" in [ROADMAP.md](ROADMAP.md), which has the phases). Never in scope: graphics code (the client does that) and
 anti-cheat.
 
 ## Connecting
 
-The client is [ClassiCube](https://github.com/ClassiCube/ClassiCube), unmodified. The server runs with `make run` and
-listens on `127.0.0.1:25565` (`make run OPTS="--help"` lists the options); a fresh clone runs `make install` first. In
-the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. The client
-loads a flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it, at most 256 each), stands on the
-grass at its middle and stays connected while it is idle. The name must be free (case ignored). The server keeps the
-client's position and sends it back to the spawn when it goes more than 128 blocks outside the level; blocks 1 to 49
-can be placed and any block broken except the bottom layer, and the server puts back a refused one. Players see each
-other appear, move (the poses go out 20 times a second) and leave, and every change of a block reaches all of them;
-a client that stops reading is dropped by dock. Players talk: a line reaches all of them as `Name: text` (a `&` is
-removed with the hex digit after it, and a typed `&c` reaches the server as `%c`, which stays as text; a byte that is
-not ASCII shows as `?`; a line over 64 characters is cut in pieces), and each arrival and departure is announced. All
-of it is tested with hand-written bytes, and the main paths were checked with ClassiCube 1.4.0 (what is left to check
-by hand is in [ROADMAP.md](ROADMAP.md)).
+Run `make install` once on a fresh clone, then `make run`: the server listens on `127.0.0.1:25565`
+(`make run OPTS="--help"` lists the options, among them the port and the level size). In the unmodified
+[ClassiCube](https://github.com/ClassiCube/ClassiCube) launcher choose Direct Connect, enter `127.0.0.1:25565`, any
+username and an empty mppass.
+
+What a player gets:
+
+- A flat level (256 x 64 x 256 by default), the spawn at its middle on the grass.
+- Names are 1 to 16 letters, digits or `_`, and unique ignoring case.
+- Blocks 1 to 49 can be placed and any block broken except the bottom layer; the server puts back a refused edit and
+  every change reaches all players.
+- Players appear, move and leave in front of each other, and talk: a line reaches all of them as `Name: text`, and
+  each arrival and departure is announced.
+- A client that stops reading is dropped.
+
+The tests send hand-written bytes, and the main paths were checked with ClassiCube 1.4.0 (what is left to check by
+hand is in [ROADMAP.md](ROADMAP.md)).
 
 ## References
 

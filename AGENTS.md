@@ -87,7 +87,7 @@ bench/                         the benchmark of the server, in Agentica; may use
 ├── bench.agc                  the program: options, scenarios in rounds, the table
 ├── plan.agc                   the scenarios: players, load (idle, poses, edits), seconds
 ├── server.agc                 the server as a child process (free port, SIGTERM at the end, profile environment)
-├── crowd.agc                  the players over real TCP, their latency and lag in ATS tables, the windows of CPU time
+├── crowd.agc                  the players over real TCP: latency and lag in ATS tables, windows of CPU time
 ├── stamp.agc                  the send time inside a pose (x) or an edit (x and z), and the latency read back
 ├── stream.agc                 the bytes of the server cut into packets by the size of each id
 ├── usage.agc                  CPU time and memory of a process from /proc

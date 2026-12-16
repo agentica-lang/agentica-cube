@@ -13,40 +13,49 @@ enum Kind
   Mcgalaxy
 end
 
-## `name` is one of `KINDS`; `path` is cserver's binary or the folder of MCGalaxy's build; `options` go to our server
-## only.
+## `name` is one of `KINDS`; `path` is cserver's binary or the folder of MCGalaxy's build; `dotnet` runs MCGalaxy's
+## .NET build (none: Mono runs its Mono build); `options` go to our server only.
 struct Target
   name: String
   kind: Kind
   path: String
   work: String
+  dotnet: String
   options: List[String]
 end
 
-## A target ready to start: for MCGalaxy, the level file made once by its own generator.
+## A target ready to start: for MCGalaxy, the level file made once by its own generator; for cserver, the shim that
+## gives each connection its own address.
 struct Setup
   target: Target
   level: String
+  shim: String
 end
 
 ## The target of `--server`; another server needs its build and a work folder.
-def target(name: String, path: String, work: String, options: List[String]) -> Result[Target]
+def target(name: String, path: String, work: String, dotnet: String, options: List[String]) -> Result[Target]
   kind = kind_of(name)
   if kind != Kind.Agentica and (path == "" or work == "")
     return error("--server #{name} needs --server-path and --work")
   end
 
-  ok(Target(name: name, kind: kind, path: path, work: work, options: options))
+  return error("--dotnet is for MCGalaxy only") if dotnet != "" and kind != Kind.Mcgalaxy
+
+  ok(Target(name: name, kind: kind, path: path, work: work, dotnet: dotnet, options: options))
 end
 
-## Makes what every run of the target shares: MCGalaxy's level, which its console makes in a server of its own.
+## Makes what every run of the target shares: MCGalaxy's level, which its console makes in a server of its own, or
+## cserver's shim.
 def prepare(target: Target) -> Result[Setup]
-  return ok(Setup(target: target, level: "")) if target.kind != Kind.Mcgalaxy
-
-  dir = try fresh(target.work, "mcgalaxy-level")
-  launch = ->(port: Int) { mcgalaxy_launch(target, dir, port) }
-  try Server.serve({}, launch) do |server| make_level(server, dir) end
-  ok(Setup(target: target, level: "#{dir}/levels/#{LEVEL}.lvl"))
+  case target.kind
+    Kind.Agentica -> ok(Setup(target: target, level: "", shim: ""))
+    Kind.Cserver -> ok(Setup(target: target, level: "", shim: try build_shim(target.work)))
+    Kind.Mcgalaxy ->
+      dir = try fresh(target.work, "mcgalaxy-level")
+      launch = ->(port: Int) { mcgalaxy_launch(target, dir, port) }
+      try Server.serve({}, launch) do |server| make_level(server, dir) end
+      ok(Setup(target: target, level: "#{dir}/levels/#{LEVEL}.lvl", shim: ""))
+  end
 end
 
 ## A fresh server on `port`: for another server, a new folder with its config files.
@@ -57,7 +66,16 @@ def launch(setup: Setup, port: Int) -> Result[Server.Launch]
     Kind.Cserver ->
       dir = try fresh(target.work, "cserver")
       try write_files(dir, {"configs/server.cfg": cserver_config(port)})
-      ok(Server.Launch(command: target.path, args: ["nochdir"], dir: dir, log: "#{dir}/#{LOG}", codes: SIGNALLED))
+      ok(
+        Server.Launch(
+          command: target.path,
+          args: ["nochdir"],
+          dir: dir,
+          env: {"LD_PRELOAD": setup.shim},
+          log: "#{dir}/#{LOG}",
+          codes: SIGNALLED,
+        ),
+      )
     Kind.Mcgalaxy ->
       dir = try fresh(target.work, "mcgalaxy")
       launch = try mcgalaxy_launch(target, dir, port)
@@ -106,6 +124,8 @@ SIGNALLED = [0, 143]
 LEVEL_WAIT_MS = 60_000
 POLL_MS = 100
 SEND_MS = 5_000
+SHIM = "bench/peer_addr_shim.c"
+BUILD_MS = 60_000
 # Bedrock (7) is for operators, water (8) and lava (10) for advanced builders; the benchmark places blocks 1 to 48.
 RESTRICTED_BLOCKS = [7, 8, 10]
 # In 1/32 of a block: 256 blocks, which reach every block of the level from its middle (the default is 5).
@@ -153,15 +173,51 @@ def write_files(dir: String, files: Map[String, String]) -> Result[Void]
   ok()
 end
 
+# cserver lets 5 connections come from one address; all the players of the benchmark come from 127.0.0.1.
+def build_shim(work: String) -> Result[String]
+  try Dir.mkdir(work)
+  library = "#{try Path.real(work)}/peer_addr_shim.so"
+  compiler = try Process.spawn_captured("cc", ["-shared", "-fPIC", "-O2", "-o", library, SHIM, "-ldl"])
+  built = try Process.output(compiler, BUILD_MS)
+  code = try Process.wait(compiler, BUILD_MS)
+  return error("the shim of cserver did not build: #{built.stderr}") if code != 0
+
+  ok(library)
+end
+
 # MCGalaxy runs from the folder of its executable, so each run gets a copy of the build.
 def mcgalaxy_launch(target: Target, dir: String, port: Int) -> Result[Server.Launch]
-  names = try Dir.list(target.path)
+  try copy_tree(target.path, dir)
+  try write_files(dir, mcgalaxy_files(port))
+  launch = Server.Launch(
+    command: target.dotnet,
+    args: ["MCGalaxyCLI.dll"],
+    dir: dir,
+    env: {},
+    log: "#{dir}/#{LOG}",
+    codes: SIGNALLED,
+  )
+
+  if target.dotnet == ""
+    ok(launch.with(command: "mono", args: ["MCGalaxyCLI.exe"]))
+  else
+    ok(launch)
+  end
+end
+
+def copy_tree(from: String, to: String) -> Result[Void]
+  try Dir.mkdir(to)
+  names = try Dir.list(from)
   for name in names
-    try File.copy("#{target.path}/#{name}", "#{dir}/#{name}")
+    info = try File.stat("#{from}/#{name}")
+    if info.kind == "directory"
+      try copy_tree("#{from}/#{name}", "#{to}/#{name}")
+    else
+      try File.copy("#{from}/#{name}", "#{to}/#{name}")
+    end
   end
 
-  try write_files(dir, mcgalaxy_files(port))
-  ok(Server.Launch(command: "mono", args: ["MCGalaxyCLI.exe"], dir: dir, log: "#{dir}/#{LOG}", codes: SIGNALLED))
+  ok()
 end
 
 def make_level(server: Server.Server, dir: String) -> Result[Void]

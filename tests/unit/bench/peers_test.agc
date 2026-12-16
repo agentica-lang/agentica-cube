@@ -1,15 +1,16 @@
 import Peers from "../../../bench/peers"
 
 def test_our_server_needs_no_build_and_keeps_its_options() -> Result[Void]
-  target = try Peers.target("agentica", "", "", ["--generator", "classic"])
+  target = try Peers.target("agentica", "", "", "", ["--generator", "classic"])
   try Test.eq(target.kind, Peers.Kind.Agentica)
   Test.eq(target.options, ["--generator", "classic"])
 end
 
 def test_another_server_needs_its_build_and_a_work_folder() -> Result[Void]
-  try Test.error?(Peers.target("cserver", "", "work", []))
-  try Test.error?(Peers.target("mcgalaxy", "build", "", []))
-  target = try Peers.target("mcgalaxy", "build", "work", [])
+  try Test.error?(Peers.target("cserver", "", "work", "", []))
+  try Test.error?(Peers.target("mcgalaxy", "build", "", "", []))
+  try Test.error?(Peers.target("cserver", "build", "work", "dotnet", []))
+  target = try Peers.target("mcgalaxy", "build", "work", "dotnet", [])
   Test.eq(target.kind, Peers.Kind.Mcgalaxy)
 end
 

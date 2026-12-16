@@ -6,12 +6,13 @@ struct Server
   process: Process
 end
 
-## How to start a server on its port: in `dir`, with its output in `log` (none: kept in memory and dropped), and the
-## exit codes of a clean stop by SIGTERM.
+## How to start a server on its port: in `dir`, with `env` added to the environment, its output in `log` (none: kept in
+## memory and dropped), and the exit codes of a clean stop by SIGTERM.
 struct Launch
   command: String
   args: List[String]
   dir: String
+  env: Map[String, String]
   log: String
   codes: List[Int]
 end
@@ -19,7 +20,7 @@ end
 ## Our main.agc with these options, its world in memory only.
 def ours(port: Int, options: List[String]) -> Launch
   args = ["main.agc", "--port", port.to_s, "--world", ":memory:"] + options
-  Launch(command: System.executable(), args: args, dir: ".", log: "", codes: [0])
+  Launch(command: System.executable(), args: args, dir: ".", env: {}, log: "", codes: [0])
 end
 
 ## The environment that makes the server's VM write its profile to `path` when it ends.
@@ -60,7 +61,12 @@ def run[T](process: Process, port: Int, body: Fn[Server, Result[T]]) -> Result[T
 end
 
 # Another server's output goes to its log and its input stays open: cserver reads commands from it.
-def start(launch: Launch, env: Map[String, String]) -> Result[Process]
+def start(launch: Launch, profile: Map[String, String]) -> Result[Process]
+  env = profile
+  for name in launch.env.keys
+    env = env.put(name, launch.env.get(name, ""))
+  end
+
   if launch.log == ""
     Process.spawn_captured(launch.command, launch.args, Process.Options(env: env, chdir: launch.dir))
   else

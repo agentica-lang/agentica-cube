@@ -123,6 +123,7 @@ bench/                         the benchmark of the server, in Agentica; may use
 ├── plan.agc                   the scenarios: players, load (idle, poses, edits), seconds
 ├── server.agc                 the server as a child process (free port, SIGTERM at the end, profile environment)
 ├── peers.agc                  the server under test: ours, or cserver or MCGalaxy in a fresh folder with their config
+├── peer_addr_shim.c           loaded into cserver only: each connection gets an address of its own (C)
 ├── crowd.agc                  the players over real TCP: latency and lag in ATS tables, windows of CPU time
 ├── stamp.agc                  the send time inside a pose (x) or an edit (x and z), and the latency read back
 ├── stream.agc                 the bytes of the server cut into packets by the size of each id

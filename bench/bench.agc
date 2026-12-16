@@ -58,6 +58,7 @@ def parser() -> OP.Parser
       Opt(name: "server", default: "agentica", choices: Peers.KINDS, help: "the server under test"),
       Opt(name: "server-path", help: "cserver's binary, or the folder of MCGalaxy's build"),
       Opt(name: "work", help: "the folder where another server gets a fresh folder for each run"),
+      Opt(name: "dotnet", help: "the dotnet that runs MCGalaxy's .NET build, in place of Mono"),
     ],
   )
 end
@@ -131,6 +132,7 @@ def target(parsed: OP.Parsed) -> Result[Peers.Target]
     OP.string(parsed, "server"),
     OP.optional_string(parsed, "server-path").unwrap_or(""),
     OP.optional_string(parsed, "work").unwrap_or(""),
+    OP.optional_string(parsed, "dotnet").unwrap_or(""),
     server_options(OP.string(parsed, "generator")),
   )
 end

@@ -14,7 +14,7 @@ end
 
 ## Listens and serves; port 0 in the config picks a free port, which is `server.port`. The clock is in milliseconds.
 def start(config: Config, clock: Fn[Int]) -> Result[Server]
-  room = App.Room.start(App.flat_level(config.width, config.height, config.length))
+  room = App.Room.start(App.flat_level(config.width, config.height, config.length), config.tick_ms)
   shared = Connection.Shared(config: config, room: room, clock: clock)
   options = Dock.Config(
     port: config.port,

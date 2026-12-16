@@ -3,7 +3,10 @@ import App from "../../../src/app/app"
 import World from "../../../src/world/world"
 import {hex} from "../../support/hex"
 
-def started() -> App.Room.Ref = App.Room.start(App.flat_level(4, 10, 6))
+# Short, so a test that waits for a tick waits little.
+TICK_MS = 5
+
+def started() -> App.Room.Ref = App.Room.start(App.flat_level(4, 10, 6), TICK_MS)
 
 def welcomed(entry: App.Entry) -> Result[App.Welcome]
   case entry
@@ -73,7 +76,7 @@ end
 # The block answered to an edit is the one of 0x06 at the position; the bytes are what the client's send function got.
 def sent_by(room: App.Room.Ref, conn: Int, out: Channel[Bytes]) -> Result[Void]
   try App.Room.join(room, conn, "P#{conn}") do |bytes| _ = out.send(bytes, 0) end
-  ok()
+  App.Room.ready(room, conn)
 end
 
 def edit(x: Int, y: Int, z: Int, mode: Int, block: Int) -> App.Edit
@@ -81,6 +84,8 @@ def edit(x: Int, y: Int, z: Int, mode: Int, block: Int) -> App.Edit
 end
 
 def answer(out: Channel[Bytes]) -> Result[Bytes] = out.recv(5_000)
+
+def packet_id(out: Channel[Bytes]) -> Result[Int] = ok((try answer(out))[0])
 
 def test_an_accepted_edit_is_answered_with_the_block_and_a_refused_one_with_the_block_that_is_there() -> Result[Void]
   room = started()
@@ -104,6 +109,37 @@ def test_an_edit_outside_the_level_is_not_answered() -> Result[Void]
   try App.Room.edit(room, 1, edit(4, 5, 2, 1, 7))
   try App.Room.roster(room)
   try Test.assert(not out.recv(0).ok?, "nothing was sent")
+  App.Room.stop(room)
+end
+
+def test_a_player_gets_nothing_while_it_loads_and_what_came_meanwhile_when_it_is_ready() -> Result[Void]
+  room = started()
+  first: Channel[Bytes] = Channel.new()
+  second: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, first)
+  try App.Room.join(room, 2, "P2") do |bytes| _ = second.send(bytes, 0) end
+  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 7))
+  try Test.eq(answer(first), ok(hex("06 00 01 00 05 00 02 07")))
+  try Test.assert(not second.recv(0).ok?, "nothing reached the player that loads")
+  try App.Room.ready(room, 2)
+  try Test.eq(ok((try answer(second)).take(8)), ok(hex("06 00 01 00 05 00 02 07")))
+  try Test.eq(packet_id(first), ok(7))
+  App.Room.stop(room)
+end
+
+def test_a_pose_reaches_the_other_player_at_a_tick_and_a_leave_despawns_it() -> Result[Void]
+  room = started()
+  first: Channel[Bytes] = Channel.new()
+  second: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, first)
+  try sent_by(room, 2, second)
+  try Test.eq(packet_id(first), ok(7))
+  try Test.eq(packet_id(second), ok(7))
+  try Test.assert(App.Room.move(room, 1, at(40)), "the room takes the pose")
+  try Test.eq(answer(second), ok(hex("08 00 00 28 00 d3 00 70 01 02")))
+  App.Room.leave(room, 1)
+  try Test.eq(answer(second), ok(hex("0c 00")))
+  try Test.assert(not first.recv(0).ok?, "nobody got its own pose back")
   App.Room.stop(room)
 end
 

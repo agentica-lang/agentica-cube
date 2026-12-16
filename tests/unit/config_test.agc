@@ -9,7 +9,8 @@ def test_the_defaults() -> Result[Void]
   try Test.eq([config.width, config.height, config.length], [256, 64, 256])
   try Test.eq(config.ping_ms, 5_000)
   try Test.eq(config.idle_ms, 60_000)
-  Test.eq(config.packet_rate, 100)
+  try Test.eq(config.packet_rate, 100)
+  Test.eq(config.tick_ms, 50)
 end
 
 def test_every_option_can_be_set() -> Result[Void]

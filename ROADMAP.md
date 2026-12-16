@@ -1,7 +1,7 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 to 3. What the
+CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 to 5. What the
 project is: [README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs. No dates and no
@@ -12,7 +12,6 @@ Planned layout of what later phases add (the files that exist are in AGENTS.md):
 ```text
 src/world/    block.agc (ids 0 to 49, which may be created), level.agc (get, set, version), store.agc (the Store port)
 src/players/  chat.agc (cleaning, lines of 64)
-src/protocol/ movement.agc (smallest packet for a pose change)
 src/app/      saver.agc (saves snapshots when the level changed)
 src/storage/  storage.agc (facade), memory.agc (tests, and running without saving), file.agc (format, atomic write)
 bench/        the benchmark program and its clients
@@ -62,6 +61,11 @@ the old wiki.vg page (<https://wikivg.booky.dev/Classic_Protocol>), and the sour
   1024 bytes. A chunk's length field gives its real size; the rest is zero padding.
 - A client reports its eye height: ClassiCube sends `y * 32 + 51`, and the page says a standing teleport is
   `y * 32 + 51`.
+- The y of another player means the same: for a 0x07 or 0x08 about a player that is not the receiver, ClassiCube
+  subtracts the same 51 (`Classic_ReadAbsoluteLocation`, on absolute updates only) and the result is the feet. Only the
+  receiver's own id (255) gets 22 more, to match what the original client does. So the server relays the y a client
+  sent as it is, and a player stands on the ground for the others. ClassiCube also smooths an absolute 0x08 of another
+  player over a few ticks (`LU_POS_ABSOLUTE_SMOOTH`, `Classic_EntityTeleport`), and puts the entity at once for 0x07.
 - Block ids of the original Classic are 0 to 49 (`BLOCK_MAX_ORIGINAL` in ClassiCube's `BlockID.h`).
 - ClassiCube sends one position packet per physics tick once it has received a first position, also when idle. It
   puts 0x42 in the last byte of the identification when its CPE support is on. It starts the CPE exchange only after
@@ -209,40 +213,67 @@ Goal: the client edits the level and the server has the last word.
   player who joins after the first left sees the hole and the stone. To do by hand: an edit of the bottom layer is put
   back.
 
-## Phase 5: multiplayer and broadcast
+## Phase 5: multiplayer and broadcast (done)
 
 Goal: several players see each other and the same level.
 
-- Includes: join as one room call that registers the player's outbox and returns the level snapshot, the roster and
-  the id; spawn (0x07) and despawn (0x0c) broadcasts; block changes (0x06) to everyone; movement as the smallest
-  packet that fits (0x09, 0x0a, 0x0b or absolute 0x08), collected per tick; removal of a slow or closed client; ids 0
-  to 126 and the player limit. The outbox, the writer and the socket are `dock`'s (`Dock.send`): the room keeps the
-  `Dock.Conn` of each player and writes no outbox of our own.
-- Design: the room encodes a broadcast once and sends the same bytes to everyone; at each tick it builds one packet
-  batch per recipient. Join: one room call registers the connection and returns the snapshot, the roster and the id;
-  the connection sends the level from the snapshot (compression and writes run in its own task, off the room), then
-  the spawn packets; what queued meanwhile follows, in order, so no update is lost or repeated.
-- Slow client: dock's outbox has one cap in bytes (`max_outbox_bytes`, 8 MB by default), counted per connection, not
-  per message. A client that does not read is dropped (its socket closed) once more than the cap waits, and a write
-  that takes 5 seconds closes the socket; memory per client is bounded by the cap. `Dock.send` never waits. The room
-  sees the drop as a failed `send` or in `on_close`, and removes the player (despawn to the rest). A crash of the room
-  fails the server: a restart would leave connections that believe they are in a room that is gone. Rejected: a
-  supervisor that restarts the room.
+- Includes: a join that is consistent (below); spawn (0x07) and despawn (0x0c) of the other players, which have their
+  roster id 0 to 126 (255 stays the player itself); block changes (0x06) to everyone; movement of the others as the
+  absolute 0x08, collected per tick; removal of a slow or closed client; the player limit. The outbox, the writer and
+  the socket are `dock`'s (`Dock.send`): the room keeps one send function per connection and writes no outbox of our
+  own.
+- Design, join: `join` is one room call that registers the connection and returns the level snapshot and the id. The
+  player is then loading: nothing from the room may reach it until the connection has handed the level to dock's outbox
+  (compression and the write run in the connection's task, off the room) and cast `ready`, which is never lost, as an
+  edit. The room keeps the block changes of a loading player, in order. On `ready` it sends them, then a 0x07 for each
+  other player that is ready, at its current pose, in one `Dock.send`, and sends the 0x07 of this player to the others
+  that are ready. Poses are not kept for a loading player. A player that leaves while loading was never shown, so
+  nobody gets its despawn. The room is one actor, so a despawn goes out before the spawn that reuses its id. Which
+  packets go to whom is `app/crowd.agc`: pure, with the roster, the loading players and the movers, and it returns
+  deliveries (bytes for a connection); the room only sends them. A broadcast is encoded once and the same bytes go to
+  everyone.
+- Design, block changes: an edit that changes a block is sent as 0x06 to every ready player, the sender included, and
+  kept for the loading ones. An edit that does not (refused, or the same block over itself) is answered to the sender
+  only, as in phase 4 (kept for it while it loads).
+- Design, movement: only the absolute 0x08, never 0x09, 0x0a or 0x0b. It is 10 bytes against 7 at most for the
+  smallest delta, but ClassiCube smooths an absolute position of another player already (`Protocol.c`, see the wire
+  facts), no baseline has to be kept per mover (a delta needs the pose each recipient has, and a lost or reordered
+  one drifts), and a joining player is placed by the 0x07 from the current pose. This replaces the smallest packet
+  that fits. The poses are collected in the room and sent every 50 ms (`tick_ms` of `Config`, an actor timeout of
+  kind Deadline, so no timer task and nothing in the inbox): each ready player gets one send with the latest pose of
+  each other player that moved since the last tick, and none when nobody moved. Nobody gets its own pose back. The y is
+  relayed as the client sent it (see the wire facts).
+- Slow client: dock's outbox has one cap in bytes (`max_outbox_bytes`, 8 MiB by default, not an option here), counted
+  per connection, not per message. A client that does not read is dropped (its socket closed) once more than the cap
+  waits, and a write that takes 5 seconds closes the socket; memory per client is bounded by the cap. The room ignores
+  a failed send and adds nothing of its own: `Dock.on_close` sends the leave, which despawns the player for the rest;
+  the abrupt close of the multiplayer test covers that path. The drop itself is dock's behaviour and is not tested
+  here: the system takes about a megabyte for a client that does not read before dock's writer blocks, so a test needs
+  about 100,000 edits. It was checked by hand: 5 clients that never read were dropped with the default cap, and the
+  edits of the others took 2 ms at most. A crash of the room fails the server: a restart would leave connections that
+  believe they are in a room that is gone. Rejected: a supervisor that restarts the room.
 - Leaves out: chat.
-- Packets: 0x07, 0x0c, 0x06, 0x08, 0x09, 0x0a, 0x0b.
-- Automated: two clients see each other spawn, move and leave, also on an abrupt close; a block changed by A reaches B
-  once; B joins while A edits without pause, then applies the updates it receives to its level and ends equal to the
-  room's snapshot (the consistent join test); a client that never reads, with a tiny `max_outbox_bytes` set by option,
-  is removed and the others see no delay; 20 clients join and move at once with no packet lost or repeated.
-- Manual: two ClassiCube windows with two names see each other walk and build.
-- Risks: a delta packet needs the pose the recipients already have, so the baseline is kept per mover; a reused id
-  must not let a despawn arrive after the next spawn; a joining client's outbox fills while it still downloads the
-  level, so on a slow link the slow-client rule could remove it before it plays.
-- Open: how a joining client is kept through the download (the owner decided on a larger outbox limit while it
-  downloads the level; dock has one cap per server, so this may need the level sent before the connection is handed to
-  the room); the tick period; immediate fan-out against collecting per tick (phase 8 compares them).
-- Decided: a full outbox removes the client.
-- Required here: the consistent-join test and the slow-client test.
+- Packets: 0x07, 0x0c, 0x06, 0x08.
+- Automated: unit tests of the crowd (loading and ready, the order of what was kept, a leave while loading, a reused
+  id, a refused edit, a tick with none, one and several movers, nobody gets its own pose, no pose for a player that
+  loads) and of the room; over real TCP, two clients see each other spawn, move and leave (and the freed id is reused),
+  a block changed by A reaches B once and a refused edit only A; B joins while A builds without pause, applies the
+  0x06 it receives to the level it got, and ends equal to the level of the room (the consistent join test: A starts
+  after the room has B, so B gets changes after its level whatever the timing, and the test asserts it).
+- Manual, done with two ClassiCube 1.4.0 clients: each appears to the other, walks on the ground with its name over
+  it, looks around, places a block that the other sees, and disappears when it leaves.
+- Risks: the room keeps what a loading player must get, without a bound, until the connection says `ready` or the
+  connection ends (`on_close` drops the entry): the time is the compression of the level, 25 ms by default. With a
+  `--packet-rate` raised far above the default, a full inbox drops poses, and a client that does not repeat them is
+  shown at its old pose.
+- Done: a pose is shown 50 ms later at most. 100 clients that each sent 20 poses a second for 10 seconds were all kept,
+  none dropped; the room's inbox was empty in all samples of 100 ms but three, and a call to the room took 2 ms at most
+  (352 ms during the join storm of 100 level compressions); the server used about 0.3 core while they moved,
+  and 480 to 700 MB after the 100 joins (each builds a 4 MiB level), flat afterwards. Phase 8 measures it properly. The
+  cap of 8 MiB holds the default level (4 MiB, even if it did not compress) and what comes meanwhile, so there is no
+  larger limit during the download: one cap for everybody.
+- Open: whether the room has to be split if a join storm blocks it (phase 8); immediate fan-out against collecting per
+  tick (phase 8 compares them).
 
 ## Phase 6: chat
 

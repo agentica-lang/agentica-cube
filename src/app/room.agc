@@ -2,6 +2,7 @@
 
 import Actor from "std/actor"
 import Logger from "std/logger"
+import Crowds from "crowd"
 import Movement from "movement"
 import Players from "../players/players"
 import Protocol from "../protocol/protocol"
@@ -22,16 +23,28 @@ end
 module Room
   type Ref = Actor.Ref[State, Msg]
 
-  def start(level: World.Level) -> Ref
-    state = State(level: level, spawn: Movement.spawn_pose(level), roster: Players.new_roster(), senders: {})
-    Actor.start(Actor.Behaviour(init: -> { state }, handle: &handle))
+  ## The poses that came in are sent to the others every `tick_ms`.
+  def start(level: World.Level, tick_ms: Int) -> Ref
+    state = State(
+      level: level,
+      spawn: Movement.spawn_pose(level),
+      crowd: Crowds.new_crowd(),
+      senders: {},
+      tick_ms: tick_ms,
+    )
+
+    timeout = Actor.Timeout(after_ms: &period, handle: &tick, kind: Actor.TimeoutKind.Deadline)
+    Actor.start(Actor.Behaviour(init: -> { state }, handle: &handle, timeout: some(timeout)))
   end
 
   ## The refusal is worded for the player; an error is a room that does not answer. `send` writes bytes to the client:
-  ## it is the only way out of the room.
+  ## it is the only way out of the room. The player is loading until `ready`: it gets nothing before.
   def join(room: Ref, conn: Int, name: String, send: Fn[Bytes, Void]) -> Result[Entry]
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Join(conn, name, send, reply) end
   end
+
+  ## The player has been given the level: the room shows it to the others and them to it, once. Never lost, as an edit.
+  def ready(room: Ref, conn: Int) -> Result[Void] = Actor.cast(room.address, Msg.Ready(conn), CALL_WAIT_MS)
 
   ## Frees the entry of the connection, once. A full inbox is waited for again; a room that is gone needs no leave.
   def leave(room: Ref, conn: Int) -> Void
@@ -47,8 +60,8 @@ module Room
   ## Whether the room took the pose: it never waits, and a pose that finds the inbox full is dropped.
   def move(room: Ref, conn: Int, pose: Players.Pose) -> Bool = Actor.cast(room.address, Msg.Move(conn, pose), 0).ok?
 
-  ## An edit is never lost: the cast waits for a place in the inbox, and an error is a room that did not take it. The
-  ## room answers the sender with the block that is really there.
+  ## An edit is never lost: the cast waits for a place in the inbox, and an error is a room that did not take it. A
+  ## change of the level goes to everybody; a refused or useless edit is answered to the sender with the block there.
   def edit(room: Ref, conn: Int, edit: World.Edit) -> Result[Void]
     Actor.cast(room.address, Msg.Edit(conn, edit), CALL_WAIT_MS)
   end
@@ -67,12 +80,14 @@ module Room
   struct State
     level: World.Level
     spawn: Players.Pose
-    roster: Players.Roster
+    crowd: Crowds.Crowd
     senders: Map[Int, Fn[Bytes, Void]]
+    tick_ms: Int
   end
 
   enum Msg
     Join(Int, String, Fn[Bytes, Void], Actor.Reply[Entry])
+    Ready(Int)
     Leave(Int)
     Move(Int, Players.Pose)
     Edit(Int, World.Edit)
@@ -82,46 +97,62 @@ module Room
   def handle(state: State, msg: Msg) -> Actor.Step[State]
     case msg
       Msg.Join(conn, name, send, reply) -> Actor.continue(admit(state, conn, name, send, reply))
+      Msg.Ready(conn) -> Actor.continue(sent(state, Crowds.ready(state.crowd, conn)))
       Msg.Leave(conn) -> Actor.continue(release(state, conn))
-      Msg.Move(conn, pose) -> Actor.continue(state.with(roster: Players.move(state.roster, conn, pose)))
+      Msg.Move(conn, pose) -> Actor.continue(state.with(crowd: Crowds.move(state.crowd, conn, pose)))
       Msg.Edit(conn, edit) -> Actor.continue(edited(state, conn, edit))
       Msg.Roster(reply) ->
-        Actor.reply(reply, state.roster)
+        Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
     end
   end
 
+  def period(state: State) -> Optional[Int] = some(state.tick_ms)
+
+  def tick(state: State) -> Actor.Step[State] = Actor.continue(sent(state, Crowds.tick(state.crowd)))
+
   def admit(state: State, conn: Int, name: String, send: Fn[Bytes, Void], reply: Actor.Reply[Entry]) -> State
-    case Players.join(state.roster, conn, name, state.spawn)
+    case Crowds.join(state.crowd, conn, name, state.spawn)
       error(refusal) ->
         Actor.reply(reply, Entry.Refused(refusal.message))
         state
-      ok(joined) ->
-        Actor.reply(reply, Entry.Welcomed(Welcome(id: joined.id, level: state.level, spawn: state.spawn)))
-        state.with(roster: joined.roster, senders: state.senders.put(conn, send))
+      ok(entered) ->
+        Actor.reply(reply, Entry.Welcomed(Welcome(id: entered.id, level: state.level, spawn: state.spawn)))
+        state.with(crowd: entered.crowd, senders: state.senders.put(conn, send))
     end
   end
 
   def edited(state: State, conn: Int, edit: World.Edit) -> State
-    case state.senders.get(conn)
-      none -> state
-      some(send) ->
-        return state if not World.inside?(state.level, edit.x, edit.y, edit.z)
+    return state if Players.find(Crowds.roster(state.crowd), conn).none?
+    return state if not World.inside?(state.level, edit.x, edit.y, edit.z)
 
-        level = World.apply(state.level, edit)
-        change = Protocol.BlockChange(x: edit.x, y: edit.y, z: edit.z, block: World.get(level, edit.x, edit.y, edit.z))
-        send.call(Protocol.encode_server(Protocol.ServerPacket.Block(change)))
-        state.with(level: level)
+    level = World.apply(state.level, edit)
+    block = World.get(level, edit.x, edit.y, edit.z)
+    change = Protocol.BlockChange(x: edit.x, y: edit.y, z: edit.z, block: block)
+    packet = Protocol.encode_server(Protocol.ServerPacket.Block(change))
+    if block == World.get(state.level, edit.x, edit.y, edit.z)
+      sent(state, Crowds.answer(state.crowd, conn, packet))
+    else
+      sent(state.with(level: level), Crowds.broadcast(state.crowd, packet))
     end
   end
 
   def release(state: State, conn: Int) -> State
-    case Players.find(state.roster, conn)
+    case Players.find(Crowds.roster(state.crowd), conn)
       none -> state
       some(player) ->
-        roster = Players.leave(state.roster, conn)
-        Logger.info("left", {"name": player.name, "id": player.id.to_s, "online": Players.count(roster).to_s})
-        state.with(roster: roster, senders: state.senders.delete(conn))
+        update = Crowds.leave(state.crowd, conn)
+        online = Players.count(Crowds.roster(update.crowd))
+        Logger.info("left", {"name": player.name, "id": player.id.to_s, "online": online.to_s})
+        sent(state.with(senders: state.senders.delete(conn)), update)
     end
+  end
+
+  def sent(state: State, update: Crowds.Update) -> State
+    for delivery in update.deliveries
+      state.senders.get(delivery.conn).unwrap!.call(delivery.bytes)
+    end
+
+    state.with(crowd: update.crowd)
   end
 end

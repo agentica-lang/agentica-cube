@@ -1,7 +1,6 @@
 import Net from "../../src/net/net"
 import {
-  connect, identify_as, only_player_at_x?, read_frame, read_join, read_until_closed, send, start, wait_for_log,
-  with_log,
+  connect, identify_as, joined, only_player_at_x?, read_frame, read_until_closed, send, start, wait_for_log, with_log,
 } from "../support/client"
 import {hex, padded_text} from "../support/hex"
 
@@ -11,13 +10,6 @@ def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length
 
 # The id field is not 255: the server ignores it.
 def pose(x: String) -> Bytes = hex("08 07 #{x} 00 d3 00 70 00 00")
-
-def joined(server: Net.Server, name: String) -> Result[TCP.Socket]
-  client = connect(server)
-  try send(client, identify_as(name))
-  try read_join(client)
-  ok(client)
-end
 
 def test_a_name_is_taken_whatever_the_case_and_free_after_its_player_leaves_abruptly() -> Result[Void]
   with_log do |events| names(events) end

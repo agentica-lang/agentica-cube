@@ -33,9 +33,7 @@ def serve(config: Config.Config, store: World.Store, signals: Channel[System.Sig
     ok(server) ->
       stopping = Task.spawn(&stop_on_signal, Stopper(signals: signals, server: server))
       case Net.wait(server)
-        ok(_) ->
-          Task.await(stopping)
-          Logger.info("stopped")
+        ok(_) -> finish(stopping)
         error(e) ->
           Logger.err("server failed", {"error": e.message})
           System.exit(1)
@@ -43,16 +41,22 @@ def serve(config: Config.Config, store: World.Store, signals: Channel[System.Sig
   end
 end
 
-def stop_on_signal(stopper: Stopper) -> Void
+def finish(stopping: Task[Result[Void]]) -> Void
+  case Task.await(stopping)
+    ok(_) -> Logger.info("stopped")
+    error(e) ->
+      Logger.err("stopped with an error", {"error": e.message})
+      System.exit(1)
+  end
+end
+
+def stop_on_signal(stopper: Stopper) -> Result[Void]
   received = false
   while not received
     received = stopper.signals.recv(SIGNAL_WAIT_MS).ok?
   end
 
-  case Net.stop(stopper.server)
-    ok(_) -> nil
-    error(e) -> Logger.err("stop failed", {"error": e.message})
-  end
+  Net.stop(stopper.server)
 end
 
 def now_ms() -> Int = Time.monotonic_ms()

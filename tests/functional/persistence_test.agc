@@ -1,7 +1,7 @@
 import Net from "../../src/net/net"
 import Storage from "../../src/storage/storage"
 import {
-  connect, identify_as, joined, read_frame, read_join, send, start_over, wait_for_log, with_log,
+  connect, identify_as, joined, read_frame, read_join, send, start_over, try_start, wait_for_log, with_log,
 } from "../support/client"
 import {within} from "../support/folder"
 import Memory from "../support/memory_store"
@@ -41,18 +41,14 @@ def test_a_block_placed_is_there_after_a_restart_and_the_size_saved_wins() -> Re
 end
 
 def test_a_change_is_saved_while_the_server_runs() -> Result[Void]
-  within("persistence-autosave") do |folder|
-    path = "#{folder}/world.db"
-    with_log do |events|
-      server = start_over(try Storage.open(path), ["--save-ms", "20"] + small_level())
-      try place_a_block(server)
-      try wait_for_log(events, "saved")
-      other = try Storage.open(path)
-      loaded = try other.load.call()
-      other.close.call()
-      try Net.stop(server)
-      Test.eq(loaded.unwrap!.rows.get(5 * 6 + 2).unwrap![1], 7)
-    end
+  place = Memory.new_place()
+  with_log do |events|
+    server = start_over(Memory.open(place), ["--save-ms", "20"] + small_level())
+    try place_a_block(server)
+    try wait_for_log(events, "saved")
+    loaded = try Memory.open(place).load.call()
+    try Net.stop(server)
+    Test.eq(loaded.unwrap!.rows.get(5 * 6 + 2).unwrap![1], 7)
   end
 end
 
@@ -75,4 +71,37 @@ def test_a_failing_store_leaves_the_server_running_and_the_change_is_saved_when_
     try Test.eq(saved.unwrap!.rows.get(5 * 6 + 2).unwrap![1], 7)
     Test.eq(saved.unwrap!.rows.get(5 * 6 + 3).unwrap![1], 8)
   end
+end
+
+def test_a_stop_that_cannot_save_the_last_rows_says_how_many_and_ends_the_rest() -> Result[Void]
+  broken: ATS[Int, Bool] = ATS.new()
+  broken.put(0, true)
+  closes: ATS[Int, Int] = ATS.new()
+  store = Memory.counting(Memory.breaking(Memory.open(Memory.new_place()), broken), closes)
+  server = start_over(store, small_level())
+  try place_a_block(server)
+  stopped = Net.stop(server)
+  try Test.eq(stopped.message, "1 changed rows were not saved")
+  Test.eq(closes.get(0), ok(1))
+end
+
+def test_the_store_is_closed_once_when_the_server_stops_and_when_it_does_not_start() -> Result[Void]
+  closes: ATS[Int, Int] = ATS.new()
+  server = start_over(Memory.counting(Memory.open(Memory.new_place()), closes), small_level())
+  try Net.stop(server)
+  try Test.eq(closes.get(0), ok(1))
+  taken = start_over(Memory.open(Memory.new_place()), [])
+  busy: ATS[Int, Int] = ATS.new()
+  refused = try_start(Memory.counting(Memory.open(Memory.new_place()), busy), ["--port", taken.port.to_s])
+  try Test.assert(not refused.ok?, "the port is taken")
+  try Net.stop(taken)
+  Test.eq(busy.get(0), ok(1))
+end
+
+def test_a_world_that_cannot_be_loaded_does_not_start_and_closes_the_store() -> Result[Void]
+  closes: ATS[Int, Int] = ATS.new()
+  unreadable = Memory.unreadable(Memory.open(Memory.new_place()))
+  refused = try_start(Memory.counting(unreadable, closes), [])
+  try Test.eq(refused.message, "not a world")
+  Test.eq(closes.get(0), ok(1))
 end

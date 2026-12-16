@@ -20,6 +20,14 @@ def breaking(inner: World.Store, broken: ATS[Int, Bool]) -> World.Store
   inner.with(save: ->(rows) { refused(inner, broken, rows) })
 end
 
+## The same store, whose load fails.
+def unreadable(inner: World.Store) -> World.Store = inner.with(load: -> { error("not a world") })
+
+## The same store, which counts its closes in `closes` under the key 0.
+def counting(inner: World.Store, closes: ATS[Int, Int]) -> World.Store
+  inner.with(close: -> { counted(inner, closes) })
+end
+
 private
 
 LEVEL_KEY = 0
@@ -32,12 +40,18 @@ def loaded(place: Place) -> Result[Optional[World.Level]]
 end
 
 def kept(place: Place, level: World.Level) -> Result[Void]
+  return error("the place has a world already") if place.has_key?(LEVEL_KEY)
+
   place.put(LEVEL_KEY, level)
   ok()
 end
 
 def replaced(place: Place, rows: Map[Int, Bytes]) -> Result[Void]
   level = try place.get(LEVEL_KEY)
+  for number in rows.keys
+    return error("the world has no row #{number}") if not level.rows.has_key?(number)
+  end
+
   merged = level.rows
   for number in rows.keys
     merged = merged.put(number, rows.get(number).unwrap!)
@@ -51,4 +65,9 @@ def refused(inner: World.Store, broken: ATS[Int, Bool], rows: Map[Int, Bytes]) -
   return error("the disk is full") if broken.has_key?(0)
 
   inner.save.call(rows)
+end
+
+def counted(inner: World.Store, closes: ATS[Int, Int]) -> Void
+  _ = closes.add(0, 1)
+  inner.close.call()
 end

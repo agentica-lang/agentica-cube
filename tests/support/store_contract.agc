@@ -73,3 +73,21 @@ def the_default_level_of_four_mebibytes_is_kept(open: Fn[Result[World.Store]]) -
   store.close.call()
   Test.eq(loaded, some(level))
 end
+
+def a_world_cannot_be_created_over_another_and_the_first_stays(open: Fn[Result[World.Store]]) -> Result[Void]
+  store = try open.call()
+  try store.create.call(small())
+  try Test.error?(store.create.call(World.generate(2, 4, 3)))
+  loaded = try store.load.call()
+  store.close.call()
+  Test.eq(loaded, some(small()))
+end
+
+def a_save_with_a_row_the_level_lacks_saves_none_of_its_rows(open: Fn[Result[World.Store]]) -> Result[Void]
+  store = try open.call()
+  try store.create.call(small())
+  try Test.error?(store.save.call({3: hex("07 07 07 07"), 60: hex("01 02 03 04")}))
+  loaded = try store.load.call()
+  store.close.call()
+  Test.eq(loaded, some(small()))
+end

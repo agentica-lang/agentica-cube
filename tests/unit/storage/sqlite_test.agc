@@ -1,8 +1,10 @@
 import Db from "pkg/db/db"
 import Sqlite from "pkg/db/sqlite"
+import {Value} from "pkg/db/support/value"
 import Storage from "../../../src/storage/storage"
 import World from "../../../src/world/world"
 import {within} from "../../support/folder"
+import {hex} from "../../support/hex"
 import Contract from "../../support/store_contract"
 
 def over_a_file(name: String, body: Fn[Fn[Result[World.Store]], Result[Void]]) -> Result[Void]
@@ -128,5 +130,70 @@ def test_an_empty_file_is_a_world_not_made_yet() -> Result[Void]
     try Test.eq(store.load.call(), ok(none))
     store.close.call()
     ok()
+  end
+end
+
+def test_a_world_cannot_be_created_over_another() -> Result[Void]
+  over_a_file("sqlite-twice") do |open| Contract.a_world_cannot_be_created_over_another_and_the_first_stays(open) end
+end
+
+def test_a_save_with_an_unknown_row_saves_nothing() -> Result[Void]
+  over_a_file("sqlite-unknown") do |open| Contract.a_save_with_a_row_the_level_lacks_saves_none_of_its_rows(open) end
+end
+
+def test_a_second_store_on_the_file_does_not_open_and_the_first_goes_on() -> Result[Void]
+  within("sqlite-two") do |folder|
+    path = "#{folder}/world.db"
+    first = try Storage.open(path)
+    try first.create.call(World.generate(4, 10, 6))
+    second = Storage.open(path)
+    try Test.assert(not second.ok?, "the file is taken")
+    try Test.assert(second.message.include?("cannot open and lock the file"), second.message)
+    try first.save.call({0: hex("09 09 09 09")})
+    first.close.call()
+    reopened = try Storage.open(path)
+    loaded = try reopened.load.call()
+    reopened.close.call()
+    Test.eq(loaded.unwrap!.rows.get(0), some(hex("09 09 09 09")))
+  end
+end
+
+def test_the_database_of_another_application_with_our_version_is_refused_and_left_alone() -> Result[Void]
+  within("sqlite-wal") do |folder|
+    path = "#{folder}/world.db"
+    conn = try Db.open("sqlite:#{path}", [Sqlite.driver()])
+    _ = try Db.query(conn, "PRAGMA user_version = 1", [])
+    _ = try Db.execute(conn, "CREATE TABLE notes (id INTEGER PRIMARY KEY)", [])
+    Db.close(conn)
+    message = try refused(path)
+    Test.assert(message.include?("not a world of this server"), message)
+  end
+end
+
+# A transaction that creates a world, copied while it is open and spilling pages to the file: what a kill leaves.
+def test_a_world_that_a_crash_left_with_a_hot_journal_is_rolled_back_and_opens() -> Result[Void]
+  within("sqlite-hot") do |folder|
+    live = "#{folder}/live.db"
+    copy = "#{folder}/copy.db"
+    conn = try Db.open("sqlite:#{live}?journal_mode=delete", [Sqlite.driver()])
+    _ = try Db.query(conn, "PRAGMA cache_size = 10", [])
+    try Db.execute(conn, "BEGIN", [])
+    try Db.execute(conn, "CREATE TABLE level_rows (number INTEGER PRIMARY KEY, blocks BLOB NOT NULL)", [])
+    for number in 0...600
+      _ = try Db.execute(
+        conn,
+        "INSERT INTO level_rows (number, blocks) VALUES (?, ?)",
+        [Value.Int(number), Value.Blob(hex("01" * 512))],
+      )
+    end
+
+    try File.copy(live, copy)
+    try File.copy("#{live}-journal", "#{copy}-journal")
+    _ = try Db.execute(conn, "ROLLBACK", [])
+    Db.close(conn)
+    store = try Storage.open(copy)
+    loaded = try store.load.call()
+    store.close.call()
+    Test.eq(loaded, none)
   end
 end

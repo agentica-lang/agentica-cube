@@ -22,6 +22,5 @@ export Openings.level
 export World.Level
 export World.Store
 export World.Edit
-export Join.flat_level
 export Join.level_packets
 export Join.spawn_packet

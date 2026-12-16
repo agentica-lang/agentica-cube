@@ -56,3 +56,9 @@ def test_a_row_of_another_width_is_refused() -> Result[Void]
   rows = rows_of_two().put(2, hex("05"))
   Test.eq(why(World.restore(2, 2, 2, rows)), "row 2 of 2x2x2 has 1 blocks, not 2")
 end
+
+def test_a_block_that_does_not_exist_is_refused() -> Result[Void]
+  try Test.eq(World.restore(2, 2, 2, rows_of_two().put(1, hex("03 31"))).ok?, true)
+  unknown = rows_of_two().put(1, hex("03 32"))
+  Test.eq(why(World.restore(2, 2, 2, unknown)), "row 1 of 2x2x2 has a block that does not exist")
+end

@@ -11,7 +11,7 @@ end
 
 module Saver
   struct Ref
-    task: Task[Void]
+    task: Task[Result[Void]]
     stop_signal: Channel[Bool]
   end
 
@@ -23,18 +23,15 @@ module Saver
     Ref(task: task, stop_signal: stop_signal)
   end
 
-  ## Saves what changed a last time and ends: the room still answers.
+  ## Saves what changed a last time, without a retry, and ends: the room still answers. The wait has no limit, since a
+  ## save is bounded by the disk and the lock timeout of the store. The error says how many rows were not saved, or
+  ## that the saver crashed.
   def stop(saver: Ref) -> Result[Void]
     _ = saver.stop_signal.send(true, 0)
-    case Task.await(saver.task, STOP_WAIT_MS)
-      Await.Done(_) -> ok()
-      Await.TimedOut -> error("the last save did not end in #{STOP_WAIT_MS} ms")
-    end
+    Task.await(saver.task)
   end
 
   private
-
-  STOP_WAIT_MS = 30_000
 
   struct Job
     store: World.Store
@@ -43,13 +40,17 @@ module Saver
     stop_signal: Channel[Bool]
   end
 
-  def run(job: Job) -> Void
+  def run(job: Job) -> Result[Void]
     unsaved: Set[Int] = Set.new([])
     stopping = false
     while not stopping
       stopping = job.stop_signal.recv(job.period_ms).ok?
       unsaved = flush(job, unsaved)
     end
+
+    return ok() if unsaved.empty?
+
+    error("#{unsaved.size} changed rows were not saved")
   end
 
   def flush(job: Job, unsaved: Set[Int]) -> Set[Int]

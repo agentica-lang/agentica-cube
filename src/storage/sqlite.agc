@@ -10,15 +10,25 @@ import World from "../world/world"
 SCHEMA_VERSION = 1
 
 ## Opens the file, which SQLite makes when it does not exist, in the rollback journal mode, so that the world is the
-## one file. A file that is not a world of this schema is refused from its header, before SQLite touches it.
+## one file, and holds its lock until `close`: a second server on the file does not start. A file that is not a world
+## of this server is refused from its header, before SQLite touches it; a file with a journal that a crash left is
+## checked once SQLite has rolled that back.
 def open(path: String) -> Result[World.Store]
-  try named(path, check_header(path))
-  conn = try named(path, Db.open("sqlite:#{path}?journal_mode=delete", [Sqlite.driver()]))
+  recovering = path != MEMORY and File.stat("#{path}-journal").ok?
+  if not recovering
+    try named(path, check_header(path))
+  end
+
+  conn = try named(path, claim(path))
+  if recovering
+    try named(path, rolled_back(path, conn))
+  end
+
   ok(
     World.Store(
       load: -> { named(path, load(conn)) },
-      create: ->(level) { create(conn, level) },
-      save: ->(rows) { save(conn, rows) },
+      create: ->(level) { named(path, create(conn, level)) },
+      save: ->(rows) { named(path, save(conn, rows)) },
       close: -> { Db.close(conn) },
     ),
   )
@@ -26,20 +36,22 @@ end
 
 private
 
+APPLICATION_ID = 1_296_384_076
+LOCK_WAIT_MS = 1_000
+
 CREATE_WORLD = (
   "CREATE TABLE world (id INTEGER PRIMARY KEY CHECK (id = 1), width INTEGER NOT NULL, " +
   "height INTEGER NOT NULL, length INTEGER NOT NULL)"
 )
 CREATE_ROWS = "CREATE TABLE level_rows (number INTEGER PRIMARY KEY, blocks BLOB NOT NULL)"
 INSERT_WORLD = "INSERT INTO world (id, width, height, length) VALUES (1, ?, ?, ?)"
-UPSERT_ROW = (
-  "INSERT INTO level_rows (number, blocks) VALUES (?, ?) " +
-  "ON CONFLICT(number) DO UPDATE SET blocks = excluded.blocks"
-)
+INSERT_ROW = "INSERT INTO level_rows (number, blocks) VALUES (?, ?)"
+UPDATE_ROW = "UPDATE level_rows SET blocks = ? WHERE number = ?"
 
 HEADER_BYTES = 100
 MAGIC = "SQLite format 3".bytes
 USER_VERSION_AT = 60
+APPLICATION_ID_AT = 68
 MEMORY = ":memory:"
 
 def named[T](path: String, result: Result[T]) -> Result[T]
@@ -47,6 +59,39 @@ def named[T](path: String, result: Result[T]) -> Result[T]
     ok(value) -> ok(value)
     error(e) -> error("world file #{path}: #{e.message}")
   end
+end
+
+# The file is taken for good: in exclusive locking mode the lock of the first transaction stays until the close, and a
+# rollback writes nothing, where a commit would make a new file an empty database of 4 KiB.
+def claim(path: String) -> Result[Db.Connection]
+  case Db.open("sqlite:#{path}?journal_mode=delete&busy_timeout=#{LOCK_WAIT_MS}", [Sqlite.driver()])
+    error(e) -> error(not_taken(e))
+    ok(conn) ->
+      case lock(conn)
+        ok(_) -> ok(conn)
+        error(e) ->
+          Db.close(conn)
+          error(not_taken(e))
+      end
+  end
+end
+
+def not_taken(e: Error) -> String = "cannot open and lock the file, is another server using it? #{e.message}"
+
+def rolled_back(path: String, conn: Db.Connection) -> Result[Void]
+  checked = check_header(path)
+  if not checked.ok?
+    Db.close(conn)
+  end
+
+  checked
+end
+
+def lock(conn: Db.Connection) -> Result[Void]
+  _ = try Db.query(conn, "PRAGMA locking_mode = EXCLUSIVE", [])
+  _ = try Db.execute(conn, "BEGIN EXCLUSIVE", [])
+  _ = try Db.execute(conn, "ROLLBACK", [])
+  ok()
 end
 
 def check_header(path: String) -> Result[Void]
@@ -59,7 +104,10 @@ def check_header(path: String) -> Result[Void]
   return error("not a world: it is not a SQLite file") if not sqlite_header?(head)
 
   version = (try Binary.read_u32_be(head, USER_VERSION_AT)).to_i
-  return error("not a world of this server (schema version #{version})") if version != SCHEMA_VERSION
+  application = (try Binary.read_u32_be(head, APPLICATION_ID_AT)).to_i
+  if application != APPLICATION_ID or version != SCHEMA_VERSION
+    return error("not a world of this server (application #{application}, schema version #{version})")
+  end
 
   ok()
 end
@@ -112,18 +160,23 @@ def write_all(conn: Db.Connection, level: World.Level) -> Result[Void]
   try Db.execute(conn, CREATE_WORLD, [])
   try Db.execute(conn, CREATE_ROWS, [])
   try Db.execute(conn, INSERT_WORLD, [Value.Int(level.width), Value.Int(level.height), Value.Int(level.length)])
-  try write_rows(conn, level.rows)
-  _ = try Db.execute(conn, "PRAGMA user_version = #{SCHEMA_VERSION}", [])
+  for number in level.rows.keys
+    _ = try Db.execute(conn, INSERT_ROW, [Value.Int(number), Value.Blob(level.rows.get(number).unwrap!)])
+  end
+
+  _ = try Db.query(conn, "PRAGMA application_id = #{APPLICATION_ID}", [])
+  _ = try Db.query(conn, "PRAGMA user_version = #{SCHEMA_VERSION}", [])
   ok()
 end
 
 def save(conn: Db.Connection, rows: Map[Int, Bytes]) -> Result[Void]
-  Db.transaction(conn, ->(c) { write_rows(c, rows) })
+  Db.transaction(conn, ->(c) { update_rows(c, rows) })
 end
 
-def write_rows(conn: Db.Connection, rows: Map[Int, Bytes]) -> Result[Void]
+def update_rows(conn: Db.Connection, rows: Map[Int, Bytes]) -> Result[Void]
   for number in rows.keys
-    _ = try Db.execute(conn, UPSERT_ROW, [Value.Int(number), Value.Blob(rows.get(number).unwrap!)])
+    changed = try Db.execute(conn, UPDATE_ROW, [Value.Blob(rows.get(number).unwrap!), Value.Int(number)])
+    return error("the world has no row #{number}") if changed != 1
   end
 
   ok()

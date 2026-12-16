@@ -16,8 +16,11 @@ READ_TIMEOUT_MS = 5_000
 def start(options: List[String]) -> Net.Server = start_over(Memory.open(Memory.new_place()), options)
 
 ## A server of the world in this store, which it closes when it stops.
-def start_over(store: World.Store, options: List[String]) -> Net.Server
-  Net.start(Config.parse(["--port", "0"] + options).unwrap!, store, &now_ms).unwrap!
+def start_over(store: World.Store, options: List[String]) -> Net.Server = try_start(store, options).unwrap!
+
+## What `Net.start` says of a world in this store.
+def try_start(store: World.Store, options: List[String]) -> Result[Net.Server]
+  Net.start(Config.parse(["--port", "0"] + options).unwrap!, store, &now_ms)
 end
 
 def now_ms() -> Int = Time.monotonic_ms()

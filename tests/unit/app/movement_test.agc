@@ -1,16 +1,17 @@
 import App from "../../../src/app/app"
 import Movement from "../../../src/app/movement"
+import World from "../../../src/world/world"
 import {hex} from "../../support/hex"
 
 def test_the_spawn_is_the_middle_of_the_block_at_eye_height() -> Result[Void]
-  spawn = Movement.spawn_pose(App.flat_level(4, 10, 6))
+  spawn = Movement.spawn_pose(World.generate(4, 10, 6))
   Test.eq(spawn, App.Pose(x: 80, y: 211, z: 112, yaw: 0, pitch: 0))
 end
 
 # A level of 4 x 10 x 6 blocks: a position may go from -4096 to (side + 128) * 32 units.
 def at(x: Int, y: Int, z: Int) -> App.Pose = App.Pose(x: x, y: y, z: z, yaw: 0, pitch: 0)
 
-def allowed?(pose: App.Pose) -> Bool = App.allowed?(App.flat_level(4, 10, 6), pose)
+def allowed?(pose: App.Pose) -> Bool = App.allowed?(World.generate(4, 10, 6), pose)
 
 def test_the_level_and_its_margin_are_allowed_on_every_side() -> Result[Void]
   try Test.assert(allowed?(at(-4_096, 0, 0)), "x low edge")

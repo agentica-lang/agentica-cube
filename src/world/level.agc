@@ -1,7 +1,6 @@
 ## The level: its dimensions and its blocks as rows of one (y, z) pair.
 
-## The largest side of a level.
-MAX_SIDE = 256
+import Regex from "std/regex"
 
 struct Level
   width: Int
@@ -32,7 +31,7 @@ def rows_at(level: Level, numbers: Set[Int]) -> Map[Int, Bytes]
 end
 
 ## The level of these dimensions and rows read from outside, or why they are not a level: the rows are numbered 0 to
-## height * length - 1 and hold width blocks each.
+## height * length - 1 and hold width blocks each, of ids that a level has.
 def restore(width: Int, height: Int, length: Int, rows: Map[Int, Bytes]) -> Result[Level]
   size = "#{width}x#{height}x#{length}"
   return error("the size #{size} is not a level") if not sized?(width, height, length)
@@ -42,6 +41,8 @@ def restore(width: Int, height: Int, length: Int, rows: Map[Int, Bytes]) -> Resu
   for number in 0...(height * length)
     row = try rows.get(number).to_result("row #{number} of #{size} is missing")
     return error("row #{number} of #{size} has #{row.length} blocks, not #{width}") if row.length != width
+
+    return error("row #{number} of #{size} has a block that does not exist") if not known?(row)
 
     ordered = ordered.put(number, row)
   end
@@ -61,6 +62,11 @@ def put(level: Level, x: Int, y: Int, z: Int, block: Int) -> Level
 end
 
 private
+
+MAX_SIDE = 256
+
+# The pattern is every id above Block.LAST_PLACEABLE (49): a scan block by block costs too many steps.
+def known?(row: Bytes) -> Bool = not Regex.match?(row.decode("latin-1").unwrap!, /[\x32-\xff]/)
 
 def sized?(width: Int, height: Int, length: Int) -> Bool
   width >= 1 and width <= MAX_SIDE and height >= 2 and height <= MAX_SIDE and length >= 1 and length <= MAX_SIDE

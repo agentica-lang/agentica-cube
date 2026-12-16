@@ -26,3 +26,11 @@ end
 def test_the_smallest_level_is_kept() -> Result[Void] = Contract.the_smallest_level_is_kept(fresh())
 
 def test_the_default_level_is_kept() -> Result[Void] = Contract.the_default_level_of_four_mebibytes_is_kept(fresh())
+
+def test_a_world_cannot_be_created_over_another() -> Result[Void]
+  Contract.a_world_cannot_be_created_over_another_and_the_first_stays(fresh())
+end
+
+def test_a_save_with_an_unknown_row_saves_nothing() -> Result[Void]
+  Contract.a_save_with_a_row_the_level_lacks_saves_none_of_its_rows(fresh())
+end

@@ -1,7 +1,6 @@
 ## The level a server starts with.
 
 import Logger from "std/logger"
-import Join from "join"
 import World from "../world/world"
 
 ## The saved level, whatever its size; or the flat level of this size, which is saved at once when nothing was.
@@ -16,7 +15,7 @@ def level(store: World.Store, width: Int, height: Int, length: Int) -> Result[Wo
 
       ok(kept)
     none ->
-      made = Join.flat_level(width, height, length)
+      made = World.generate(width, height, length)
       try store.create.call(made)
       Logger.info("world created", {"size": size(made)})
       ok(made)

@@ -8,13 +8,15 @@ def test_the_defaults() -> Result[Void]
   try Test.eq(config.max_connections, 200)
   try Test.eq([config.width, config.height, config.length], [256, 64, 256])
   try Test.eq(config.ping_ms, 5_000)
-  Test.eq(config.idle_ms, 60_000)
+  try Test.eq(config.idle_ms, 60_000)
+  Test.eq(config.packet_rate, 100)
 end
 
 def test_every_option_can_be_set() -> Result[Void]
   config = try Config.parse([
     "--host", "0.0.0.0", "--port", "0", "--name", "Mini", "--motd", "Hi", "--handshake-ms", "50", "--max-connections",
-    "3", "--width", "8", "--height", "9", "--length", "10", "--ping-ms", "20", "--idle-ms", "400",
+    "3", "--width", "8", "--height", "9", "--length", "10", "--ping-ms", "20", "--idle-ms", "400", "--packet-rate",
+    "30",
   ])
 
   try Test.eq(config.host, "0.0.0.0")
@@ -25,7 +27,8 @@ def test_every_option_can_be_set() -> Result[Void]
   try Test.eq(config.max_connections, 3)
   try Test.eq([config.width, config.height, config.length], [8, 9, 10])
   try Test.eq(config.ping_ms, 20)
-  Test.eq(config.idle_ms, 400)
+  try Test.eq(config.idle_ms, 400)
+  Test.eq(config.packet_rate, 30)
 end
 
 def test_a_value_out_of_range_is_refused() -> Result[Void]
@@ -40,6 +43,8 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--width", "257"],
     ["--ping-ms", "0"],
     ["--ping-ms", "25001"],
+    ["--packet-rate", "0"],
+    ["--packet-rate", "1000001"],
     ["--unknown", "1"],
   ]
 

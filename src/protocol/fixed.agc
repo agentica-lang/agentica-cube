@@ -3,6 +3,9 @@
 BLOCK_UNITS = 32
 EYE_HEIGHT_UNITS = 51
 
+## A distance in blocks.
+def units(blocks: Int) -> Int = blocks * BLOCK_UNITS
+
 ## The middle of a block, for x and z.
 def centre(block: Int) -> Int = block * BLOCK_UNITS + BLOCK_UNITS / 2
 

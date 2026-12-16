@@ -1,9 +1,11 @@
 import App from "../../../src/app/app"
+import Movement from "../../../src/app/movement"
 import {split_server_frames} from "../../support/wire"
 import {hex, padded_text} from "../../support/hex"
 
 def test_a_join_is_the_level_then_the_own_spawn() -> Result[Void]
-  packets = App.join_packets(App.flat_level(4, 10, 6), "Steve")
+  level = App.flat_level(4, 10, 6)
+  packets = App.join_packets(level, Movement.spawn_pose(level), "Steve")
   frames = try split_server_frames(packets)
   ids = frames.map { |frame| frame[0] }
   try Test.eq(ids, [2, 3, 4, 7])

@@ -1,6 +1,6 @@
 import Net from "../../src/net/net"
 import {
-  connect, read_frame, read_join, read_until_closed, send, start, tasks_back_to?, wait_for_log, with_log,
+  connect, identify_as, read_frame, read_join, read_until_closed, send, start, tasks_back_to?, wait_for_log, with_log,
 } from "../support/client"
 import {level_stream} from "../support/wire"
 import {hex, padded, padded_text} from "../support/hex"
@@ -10,7 +10,7 @@ struct Bad
   reason: String
 end
 
-def steve() -> Bytes = hex("00 07") + padded_text("Steve", 64) + padded("2d", 64) + hex("00")
+def steve() -> Bytes = identify_as("Steve")
 
 def pose() -> Bytes = hex("08 ff 00 50 00 d3 00 70 00 00")
 
@@ -67,7 +67,7 @@ def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
   try send(together, steve())
   try Test.eq(read_until_closed(together), ok(kick("unexpected identification")))
   apart = connect(server)
-  try send(apart, steve())
+  try send(apart, identify_as("Alex"))
   try read_join(apart)
   for byte in pose().to_a + edit().to_a + chat().to_a
     try send(apart, Bytes.from_list([byte]).unwrap!)
@@ -113,6 +113,7 @@ def refused(events: Channel[String]) -> Result[Void]
     try send(client, pose() + bad.bytes)
     try Test.eq(read_until_closed(client), ok(kick(bad.reason)))
     try wait_for_log(events, "refused")
+    try wait_for_log(events, "left")
   end
 
   Net.stop(server)

@@ -25,11 +25,13 @@ export Packets.Turn
 export Packets.ServerChat
 export Packets.ServerPacket
 export Decode.decode_client
+export Decode.decode_pose
 export Encode.encode_server
 export Frame.Reader
 export Frame.Frames
 export Frame.new_reader
 export Frame.read_frames
+export Fixed.units
 export Fixed.centre
 export Fixed.eye
 export LevelStream.level_chunks

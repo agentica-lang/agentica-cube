@@ -8,9 +8,20 @@ def decode_client(frame: Bytes) -> Result[Packets.ClientPacket]
   case frame[0]
     0 -> identification(frame)
     5 -> ok(block_edit(frame))
-    8 -> ok(pose(frame))
+    8 -> ok(Packets.ClientPacket.Move(decode_pose(frame)))
     _ -> chat(frame)
   end
+end
+
+def decode_pose(frame: Bytes) -> Packets.ClientPose
+  Packets.ClientPose(
+    id: Numbers.read_ubyte(frame, 1),
+    x: Numbers.read_short(frame, 2),
+    y: Numbers.read_short(frame, 4),
+    z: Numbers.read_short(frame, 6),
+    yaw: Numbers.read_ubyte(frame, 8),
+    pitch: Numbers.read_ubyte(frame, 9),
+  )
 end
 
 private
@@ -31,19 +42,6 @@ def block_edit(frame: Bytes) -> Packets.ClientPacket
   )
 
   Packets.ClientPacket.Edit(edit)
-end
-
-def pose(frame: Bytes) -> Packets.ClientPacket
-  move = Packets.ClientPose(
-    id: Numbers.read_ubyte(frame, 1),
-    x: Numbers.read_short(frame, 2),
-    y: Numbers.read_short(frame, 4),
-    z: Numbers.read_short(frame, 6),
-    yaw: Numbers.read_ubyte(frame, 8),
-    pitch: Numbers.read_ubyte(frame, 9),
-  )
-
-  Packets.ClientPacket.Move(move)
 end
 
 def chat(frame: Bytes) -> Result[Packets.ClientPacket]

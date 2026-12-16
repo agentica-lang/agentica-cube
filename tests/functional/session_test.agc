@@ -14,7 +14,8 @@ def steve() -> Bytes = identify_as("Steve")
 
 def pose() -> Bytes = hex("08 ff 00 50 00 d3 00 70 00 00")
 
-def edit() -> Bytes = hex("05 00 01 00 02 00 03 01 01")
+# Outside the level, so the room does not answer.
+def edit() -> Bytes = hex("05 00 63 00 02 00 03 01 01")
 
 def chat() -> Bytes = hex("0d ff") + padded_text("hi", 64)
 

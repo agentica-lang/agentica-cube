@@ -15,5 +15,6 @@ export Rooms.Room
 export Rooms.Welcome
 export Rooms.Entry
 export World.Level
+export World.Edit
 export Join.flat_level
 export Join.join_packets

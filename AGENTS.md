@@ -57,8 +57,9 @@ src/
 │   └── text.agc               64-byte space-padded strings, printable ASCII
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
-│   ├── block.agc              the block ids of the flat level
-│   ├── level.agc              Level: dimensions and rows of blocks, one row per (y, z), in wire order
+│   ├── block.agc              the block ids of the flat level, air, the range a player may create
+│   ├── level.agc              Level: dimensions and rows of blocks, one row per (y, z), in wire order; inside?, get, put
+│   ├── edit.agc               Edit and apply: the rules of a block edit, a new level or a refusal
 │   └── flat.agc               the flat generator and the spawn point
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
@@ -70,7 +71,7 @@ src/
 │   ├── admission.agc          who may join: the version and the name of an identification
 │   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
-│   └── room.agc               the room actor: owns the level and the roster; join, leave, move, roster
+│   └── room.agc               the room actor: owns the level and the roster; join, leave, move, edit, roster
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
     ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler
@@ -78,7 +79,7 @@ src/
     └── bucket.agc             token bucket of a connection's packets, pure, takes the time as an argument
 tests/
 ├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
-├── functional/                handshake_test.agc, session_test.agc, room_test.agc: real TCP on port 0
+├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
                                bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
                                with their bytes)
@@ -155,6 +156,13 @@ main.agc, tests/            may import everything
   teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes the spawn as the pose. Every
   frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as many); an empty bucket is a
   kick, with no warning.
+- Net, edit (0x05): the connection casts it into the room and waits for a place in the inbox (`App.Room.edit`, an
+  edit is never lost, unlike a pose); a room that does not take it in 5 seconds is a kick ("server busy"). At join the
+  connection gives the room a function that writes bytes to its client (`Dock.send`, never waits): the room does not
+  know dock, and it is the only way out of the room. The room answers every edit inside the level with 0x06 holding
+  the block that is really there, accepted or refused; one outside the level has no block to answer and is ignored.
+  The rules (mode 0 or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are
+  `World.apply`, which returns the same level for a refused edit. The packet bucket is the only limit on edits.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

@@ -44,10 +44,15 @@ def session(conn: Dock.Conn, shared: Shared) -> Result[Void]
   opened = try identify(conn, shared.config.handshake_ms)
   name = try App.admit(opened.identification)
   Logger.info("identified", {"address": conn.peer, "name": name})
-  case try asked(App.Room.join(shared.room, conn.id, name))
+  case try asked(App.Room.join(shared.room, conn.id, name) do |bytes| deliver(conn, bytes) end)
     App.Entry.Refused(reason) -> error(reason)
     App.Entry.Welcomed(welcome) -> play(Play(conn: conn, shared: shared, welcome: welcome), name, opened.frames)
   end
+end
+
+# What the room writes to this client; a socket that failed ends the session by its own reads.
+def deliver(conn: Dock.Conn, bytes: Bytes) -> Void
+  _ = Dock.send(conn, bytes)
 end
 
 # A room that does not answer in time is busy: the client is told so, and the server goes on.
@@ -99,7 +104,7 @@ def ping(conn: Dock.Conn, period_ms: Int) -> Void
   end
 end
 
-# Every frame costs a token. Of the frames only 0x08 has an effect for now; the others keep the stream in step.
+# Every frame costs a token. Only 0x05 and 0x08 have an effect for now; the others keep the stream in step.
 def read_session(play: Play, opened: Protocol.Frames) -> Result[Void]
   clock = play.shared.clock
   reader = opened.reader
@@ -128,8 +133,21 @@ end
 def handle(play: Play, packet: Bytes, last: App.Pose) -> Result[App.Pose]
   case packet[0]
     0 -> error("unexpected identification")
+    5 ->
+      try edit(play, Protocol.decode_edit(packet))
+      ok(last)
     8 -> move(play, pose_of(Protocol.decode_pose(packet)), last)
     _ -> ok(last)
+  end
+end
+
+# An edit goes to the room, which answers it. A room that does not take it in time is busy: the client is kicked, since
+# an edit that is dropped silently leaves its screen different from the world.
+def edit(play: Play, wire: Protocol.BlockEdit) -> Result[Void]
+  request = App.Edit(x: wire.x, y: wire.y, z: wire.z, mode: wire.mode, block: wire.block)
+  case App.Room.edit(play.shared.room, play.conn.id, request)
+    ok(_) -> ok()
+    error(_) -> error("server busy")
   end
 end
 

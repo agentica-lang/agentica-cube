@@ -3,15 +3,19 @@
 import Actor from "std/actor"
 import Logger from "std/logger"
 import Crowds from "crowd"
+import Join from "join"
 import Movement from "movement"
 import Players from "../players/players"
 import Protocol from "../protocol/protocol"
+import Snapshots from "snapshot"
 import World from "../world/world"
 
-## What a player gets when it joins: its id, the level and where it stands.
+## What a player gets when it joins: its id, the level packets to send as they are, the level for its bounds and where
+## it stands.
 struct Welcome
   id: Int
   level: World.Level
+  snapshot: Bytes
   spawn: Players.Pose
 end
 
@@ -30,6 +34,7 @@ module Room
       spawn: Movement.spawn_pose(level),
       crowd: Crowds.new_crowd(),
       senders: {},
+      snapshot: Snapshots.new(Join.level_packets(level)),
       tick_ms: tick_ms,
     )
 
@@ -87,7 +92,13 @@ module Room
     spawn: Players.Pose
     crowd: Crowds.Crowd
     senders: Map[Int, Fn[Bytes, Void]]
+    snapshot: Snapshots.Snapshot
     tick_ms: Int
+  end
+
+  struct Build
+    level: World.Level
+    room: Address[Msg]
   end
 
   enum Msg
@@ -97,6 +108,7 @@ module Room
     Move(Int, Players.Pose)
     Edit(Int, World.Edit)
     Say(Int, String)
+    Renewed(Bytes)
     Roster(Actor.Reply[Players.Roster])
   end
 
@@ -108,6 +120,8 @@ module Room
       Msg.Move(conn, pose) -> Actor.continue(state.with(crowd: Crowds.move(state.crowd, conn, pose)))
       Msg.Edit(conn, edit) -> Actor.continue(edited(state, conn, edit))
       Msg.Say(conn, text) -> Actor.continue(sent(state, Crowds.say(state.crowd, conn, text)))
+      Msg.Renewed(packets) ->
+        Actor.continue(renewing(state.with(snapshot: Snapshots.renewed(state.snapshot, packets))))
       Msg.Roster(reply) ->
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
@@ -119,12 +133,18 @@ module Room
   def tick(state: State) -> Actor.Step[State] = Actor.continue(sent(state, Crowds.tick(state.crowd)))
 
   def admit(state: State, conn: Int, name: String, send: Fn[Bytes, Void], reply: Actor.Reply[Entry]) -> State
-    case Crowds.join(state.crowd, conn, name, state.spawn)
+    case Crowds.join(state.crowd, conn, name, state.spawn, state.snapshot.since)
       error(refusal) ->
         Actor.reply(reply, Entry.Refused(refusal.message))
         state
       ok(entered) ->
-        Actor.reply(reply, Entry.Welcomed(Welcome(id: entered.id, level: state.level, spawn: state.spawn)))
+        Actor.reply(
+          reply,
+          Entry.Welcomed(
+            Welcome(id: entered.id, level: state.level, snapshot: state.snapshot.packets, spawn: state.spawn),
+          ),
+        )
+
         state.with(crowd: entered.crowd, senders: state.senders.put(conn, send))
     end
   end
@@ -140,7 +160,8 @@ module Room
     if block == World.get(state.level, edit.x, edit.y, edit.z)
       sent(state, Crowds.answer(state.crowd, conn, packet))
     else
-      sent(state.with(level: level), Crowds.broadcast(state.crowd, packet))
+      changed = state.with(level: level, snapshot: Snapshots.record(state.snapshot, packet))
+      sent(renewing(changed), Crowds.changed(state.crowd, packet))
     end
   end
 
@@ -152,6 +173,27 @@ module Room
         online = Players.count(Crowds.roster(update.crowd))
         Logger.info("left", {"name": player.name, "id": player.id.to_s, "online": online.to_s})
         sent(state.with(senders: state.senders.delete(conn)), update)
+    end
+  end
+
+  # The new snapshot is built from the level as it is now, in a task: the room goes on and what changes meanwhile
+  # is kept for the new one by the snapshot.
+  def renewing(state: State) -> State
+    return state if not Snapshots.due?(state.snapshot)
+
+    inbox: Channel[Msg] = Actor.inbox()
+    Task.spawn_link(&build_level, Build(level: state.level, room: inbox.address))
+    state.with(snapshot: Snapshots.building(state.snapshot))
+  end
+
+  def build_level(job: Build) -> Void
+    packets = Join.level_packets(job.level)
+    waiting = true
+    while waiting
+      case Actor.cast(job.room, Msg.Renewed(packets))
+        ok(_) -> waiting = false
+        error(e) -> waiting = e.is_a?("channel.timeout")
+      end
     end
   end
 

@@ -73,8 +73,7 @@ def play(play: Play, name: String, opened: Protocol.Frames) -> Result[Void]
   )
 
   hello = Protocol.encode_server(Protocol.ServerPacket.Hello(info))
-  joined = App.join_packets(play.welcome.level, play.welcome.spawn, name)
-  sent = Dock.send(conn, hello + joined)
+  sent = Dock.send(conn, hello + play.welcome.snapshot + App.spawn_packet(play.welcome.spawn, name))
   return error("connection closed", kind: "net.closed") if not sent.ok?
 
   # The level is in dock's outbox: the room may show this player to the others and send it what came meanwhile.

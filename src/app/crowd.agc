@@ -1,6 +1,8 @@
 ## Who is online and what each player is shown: an event of the room becomes bytes for connections, with no I/O. A
-## player is loading from its join until the room is told it has the level; only block changes are kept for it.
+## player is loading from its join until the room is told it has the level; the final state of each block changed
+## meanwhile is kept for it.
 
+import Changes from "changes"
 import Players from "../players/players"
 import Protocol from "../protocol/protocol"
 
@@ -14,7 +16,7 @@ struct Crowd
   private
 
   roster: Players.Roster
-  loading: Map[Int, List[Bytes]]
+  loading: Map[Int, Changes.Changes]
   moved: Set[Int]
 end
 
@@ -39,10 +41,10 @@ def new_crowd() -> Crowd = Crowd(roster: Players.new_roster(), loading: {}, move
 
 def roster(crowd: Crowd) -> Players.Roster = crowd.roster
 
-## The player is loading: nobody is told of it and it is told of nothing yet.
-def join(crowd: Crowd, conn: Int, name: String, pose: Players.Pose) -> Result[Entered]
+## The player is loading: nobody is told of it and it is told of nothing yet but the changes that its level lacks.
+def join(crowd: Crowd, conn: Int, name: String, pose: Players.Pose, lacking: Changes.Changes) -> Result[Entered]
   joined = try Players.join(crowd.roster, conn, name, pose)
-  loading = crowd.loading.put(conn, [])
+  loading = crowd.loading.put(conn, lacking)
   ok(Entered(crowd: crowd.with(roster: joined.roster, loading: loading), id: joined.id))
 end
 
@@ -81,8 +83,8 @@ def move(crowd: Crowd, conn: Int, pose: Players.Pose) -> Crowd
   crowd.with(roster: Players.move(crowd.roster, conn, pose), moved: crowd.moved.add(conn))
 end
 
-## A packet for every player that is shown, and kept for every player that is loading.
-def broadcast(crowd: Crowd, packet: Bytes) -> Update
+## A block change (0x06) for every player that is shown, and kept for every player that is loading.
+def changed(crowd: Crowd, packet: Bytes) -> Update
   kept = crowd.loading.keys.reduce(crowd.loading) do |loading, conn| keep(loading, conn, packet) end
   Update(crowd: crowd.with(loading: kept), deliveries: to_shown(crowd, packet))
 end
@@ -131,8 +133,8 @@ def to_shown(crowd: Crowd, packet: Bytes) -> List[Delivery]
   shown(crowd).map { |player| Delivery(conn: player.conn, bytes: packet) }
 end
 
-def keep(loading: Map[Int, List[Bytes]], conn: Int, packet: Bytes) -> Map[Int, List[Bytes]]
-  loading.put(conn, loading.get(conn, []).push(packet))
+def keep(loading: Map[Int, Changes.Changes], conn: Int, packet: Bytes) -> Map[Int, Changes.Changes]
+  loading.put(conn, Changes.put(loading.get(conn).unwrap!, packet))
 end
 
 def deliver(conn: Int, packets: List[Bytes]) -> List[Delivery]
@@ -141,12 +143,12 @@ def deliver(conn: Int, packets: List[Bytes]) -> List[Delivery]
   [Delivery(conn: conn, bytes: Bytes.concat(packets))]
 end
 
-def introduce(crowd: Crowd, conn: Int, kept: List[Bytes]) -> Update
+def introduce(crowd: Crowd, conn: Int, kept: Changes.Changes) -> Update
   me = Players.find(crowd.roster, conn).unwrap!
   others = shown(crowd).select { |player| player.conn != conn }
   joined = notice("#{me.name} joined")
   here = spawn_packet(me) + joined
-  seen = [joined] + kept + others.map { |player| spawn_packet(player) }
+  seen = [joined] + Changes.packets(kept) + others.map { |player| spawn_packet(player) }
   announced = others.map { |player| Delivery(conn: player.conn, bytes: here) }
   Update(crowd: crowd, deliveries: deliver(conn, seen) + announced)
 end

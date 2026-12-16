@@ -1,6 +1,9 @@
 import Players from "../../../src/players/players"
 import App from "../../../src/app/app"
+import {short_bytes} from "../../../src/protocol/numbers"
+import Snapshots from "../../../src/app/snapshot"
 import World from "../../../src/world/world"
+import {tasks_back_to?} from "../../support/client"
 import {hex, notice, padded_text} from "../../support/hex"
 
 # Short, so a test that waits for a tick waits little.
@@ -33,6 +36,7 @@ def test_a_join_gives_the_id_the_level_and_the_spawn() -> Result[Void]
   welcome = try welcomed(try join(room, 1, "Ann"))
   try Test.eq(welcome.id, 0)
   try Test.eq(welcome.level.width, 4)
+  try Test.eq(welcome.snapshot, App.level_packets(welcome.level))
   try Test.eq(welcome.spawn, App.Pose(x: 80, y: 211, z: 112, yaw: 0, pitch: 0))
   try Test.eq((try welcomed(try join(room, 2, "Bob"))).id, 1)
   App.Room.stop(room)
@@ -154,6 +158,21 @@ def test_a_player_that_joins_later_gets_the_edited_level() -> Result[Void]
   App.Room.stop(room)
 end
 
+def test_a_join_gets_the_level_made_at_start_and_the_changes_since_as_the_final_state_of_each_block() -> Result[Void]
+  room = started()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try App.Room.edit(room, 1, edit(3, 9, 5, 1, 42))
+  try App.Room.edit(room, 1, edit(0, 9, 5, 1, 7))
+  try App.Room.edit(room, 1, edit(3, 9, 5, 1, 43))
+  later: Channel[Bytes] = Channel.new()
+  welcome = try welcomed(try App.Room.join(room, 2, "Bob") do |bytes| _ = later.send(bytes, 0) end)
+  try Test.eq(welcome.snapshot, App.level_packets(App.flat_level(4, 10, 6)))
+  try App.Room.ready(room, 2)
+  try Test.eq(ok((try answer(later)).slice(66, 16)), ok(hex("06 00 03 00 09 00 05 2b 06 00 00 00 09 00 05 07")))
+  App.Room.stop(room)
+end
+
 def test_a_message_reaches_every_player_that_is_shown_with_the_name_of_its_sender() -> Result[Void]
   room = started()
   first: Channel[Bytes] = Channel.new()
@@ -166,4 +185,62 @@ def test_a_message_reaches_every_player_that_is_shown_with_the_name_of_its_sende
   try Test.eq(answer(first), ok(line))
   try Test.eq(answer(second), ok(line))
   App.Room.stop(room)
+end
+
+# The edit number n of a level of 16 x 16 x 8: a block of its own, over the layer that never changes.
+def at_block(n: Int) -> App.Edit = edit(n % 16, 1 + n / 128, (n / 16) % 8, 1, 7)
+
+def packet_of(n: Int) -> Bytes
+  block = at_block(n)
+  hex("06") + short_bytes(block.x) + short_bytes(block.y) + short_bytes(block.z) + hex("07")
+end
+
+def built() -> App.Room.Ref = App.Room.start(App.flat_level(16, 16, 8), TICK_MS)
+
+def edits(room: App.Room.Ref, from: Int, to: Int) -> Result[Void]
+  for n in from...to
+    try App.Room.edit(room, 1, at_block(n))
+  end
+
+  ok()
+end
+
+# Joins and leaves with probes until the room hands out another level than `old`: the new snapshot has come.
+def renewed_welcome(room: App.Room.Ref, old: Bytes, out: Channel[Bytes]) -> Result[App.Welcome]
+  for _ in 0...2_000
+    welcome = try welcomed(try App.Room.join(room, 2, "Probe") do |bytes| _ = out.send(bytes, 0) end)
+    return ok(welcome) if welcome.snapshot != old
+
+    App.Room.leave(room, 2)
+  end
+
+  error("the snapshot was not renewed")
+end
+
+def test_the_snapshot_is_renewed_at_the_limit_with_the_edits_made_while_it_was_built_left_as_changes() -> Result[Void]
+  room = built()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  old = (try welcomed(try join(room, 3, "Old"))).snapshot
+  App.Room.leave(room, 3)
+  try edits(room, 0, Snapshots.LIMIT + 5)
+  probe: Channel[Bytes] = Channel.new()
+  welcome = try renewed_welcome(room, old, probe)
+  level = (0...Snapshots.LIMIT).reduce(App.flat_level(16, 16, 8)) do |level, n| World.apply(level, at_block(n)) end
+  try Test.eq(welcome.snapshot, App.level_packets(level))
+  try App.Room.ready(room, 2)
+  changes = Bytes.concat((Snapshots.LIMIT...(Snapshots.LIMIT + 5)).map { |n| packet_of(n) })
+  try Test.eq(ok((try answer(probe)).take(66 + 40)), ok(notice("Probe joined") + changes))
+  App.Room.stop(room)
+end
+
+def test_a_room_stopped_while_it_builds_leaves_no_task() -> Result[Void]
+  before = Task.pending_count()
+  room = App.Room.start(App.flat_level(256, 64, 256), TICK_MS)
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try edits(room, 0, Snapshots.LIMIT)
+  try App.Room.stop(room)
+  try Test.assert(Task.pending_count() > before, "the build of the level outlives the room")
+  Test.assert(tasks_back_to?(before), "no task is left")
 end

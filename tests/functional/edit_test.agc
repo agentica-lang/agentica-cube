@@ -1,7 +1,6 @@
 import Net from "../../src/net/net"
 import {connect, identify_as, joined, read_frame, read_join, send, start} from "../support/client"
-import {level_stream} from "../support/wire"
-import {hex} from "../support/hex"
+import {hex, notice} from "../support/hex"
 
 def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length", "6"]
 
@@ -12,10 +11,9 @@ def test_a_place_is_answered_and_a_player_that_joins_later_gets_it_in_its_level(
   try Test.eq(read_frame(first), ok(hex("06 00 01 00 05 00 02 07")))
   later = connect(server)
   try send(later, identify_as("Bob"))
-  stream = try level_stream(try read_join(later))
-  # (y * length + z) * width + x, after the 4 bytes of the length
-  try Test.eq(stream[4 + (5 * 6 + 2) * 4 + 1], 7)
-  try Test.eq(stream.length, 4 + 240)
+  try read_join(later)
+  try Test.eq(read_frame(later), ok(notice("Bob joined")))
+  try Test.eq(read_frame(later), ok(hex("06 00 01 00 05 00 02 07")))
   Net.stop(server)
 end
 

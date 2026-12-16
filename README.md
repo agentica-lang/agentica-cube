@@ -4,7 +4,7 @@ A ClassiCube server written in [Agentica](https://github.com/agentica-lang/agent
 [ClassiCube client](https://www.classicube.net/), build with your friends and chat. It shows what Agentica
 can do for networking: many connections, each with its own tasks, around one shared world.
 
-![A world made with --generator classic --seed 2, seen in ClassiCube](docs/classic-world.png)
+![Two players in a world made with --generator classic --seed 2, seen in ClassiCube](docs/classic-world.png)
 
 - Up to 127 players in one world, who see each other move, build and chat.
 - Flat worlds, or hills, caves, lakes and trees from a seed.

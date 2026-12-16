@@ -5,13 +5,16 @@ def test_the_defaults() -> Result[Void]
   try Test.eq(config.host, "127.0.0.1")
   try Test.eq(config.port, 25_565)
   try Test.eq(config.handshake_ms, 10_000)
-  Test.eq(config.max_connections, 200)
+  try Test.eq(config.max_connections, 200)
+  try Test.eq([config.width, config.height, config.length], [256, 64, 256])
+  try Test.eq(config.ping_ms, 5_000)
+  Test.eq(config.idle_ms, 60_000)
 end
 
 def test_every_option_can_be_set() -> Result[Void]
   config = try Config.parse([
     "--host", "0.0.0.0", "--port", "0", "--name", "Mini", "--motd", "Hi", "--handshake-ms", "50", "--max-connections",
-    "3",
+    "3", "--width", "8", "--height", "9", "--length", "10", "--ping-ms", "20", "--idle-ms", "400",
   ])
 
   try Test.eq(config.host, "0.0.0.0")
@@ -19,7 +22,10 @@ def test_every_option_can_be_set() -> Result[Void]
   try Test.eq(config.server_name, "Mini")
   try Test.eq(config.motd, "Hi")
   try Test.eq(config.handshake_ms, 50)
-  Test.eq(config.max_connections, 3)
+  try Test.eq(config.max_connections, 3)
+  try Test.eq([config.width, config.height, config.length], [8, 9, 10])
+  try Test.eq(config.ping_ms, 20)
+  Test.eq(config.idle_ms, 400)
 end
 
 def test_a_value_out_of_range_is_refused() -> Result[Void]
@@ -30,6 +36,10 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--handshake-ms", "0"],
     ["--handshake-ms", "3600001"],
     ["--max-connections", "0"],
+    ["--height", "1"],
+    ["--width", "257"],
+    ["--ping-ms", "0"],
+    ["--ping-ms", "25001"],
     ["--unknown", "1"],
   ]
 

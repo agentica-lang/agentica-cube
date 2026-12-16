@@ -3,8 +3,9 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Status: the project skeleton, the CI, the codec of the Classic wire format and the first phase are implemented: the
-server accepts connections, exchanges the identification and ends the session with "no world yet".
+Status: the project skeleton, the CI, the codec of the Classic wire format and the first two phases are implemented:
+the server accepts connections, exchanges the identification and sends a flat level, where the client stands and stays
+connected.
 The plan is in [ROADMAP.md](ROADMAP.md), the rules in [AGENTS.md](AGENTS.md). Everything below that says "will"
 describes the goal, not the code.
 
@@ -25,9 +26,10 @@ anti-cheat.
 
 The client is [ClassiCube](https://github.com/ClassiCube/ClassiCube), unmodified. The server runs with `make run` and
 listens on `127.0.0.1:25565` (`make run OPTS="--help"` lists the options); a fresh clone runs `make install` first. In
-the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. Until the
-world exists (phase 2) the client shows the reason "no world yet" and disconnects. The identification was checked with
-hand-written bytes in the tests; the check with a real ClassiCube client has not been done yet.
+the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. The client
+loads a flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it, at most 256 each), stands on the
+grass at its middle and stays connected while it is idle; nothing it does has an effect yet. This was checked with
+ClassiCube 1.4.0 and, in the tests, with hand-written bytes.
 
 ## References
 

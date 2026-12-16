@@ -5,6 +5,10 @@ import {read_short, read_ubyte, short_bytes, ubyte_bytes} from "../../src/protoc
 import Protocol from "../../src/protocol/protocol"
 import Text from "../../src/protocol/text"
 
+SERVER_SIZES = {
+  0: 131, 1: 1, 2: 1, 3: 1_028, 4: 7, 6: 8, 7: 74, 8: 10, 9: 7, 10: 5, 11: 4, 12: 2, 13: 66, 14: 65, 15: 2,
+}
+
 def encode_client(packet: Protocol.ClientPacket) -> Bytes
   case packet
     Protocol.ClientPacket.Identify(hello) ->
@@ -37,6 +41,31 @@ def encode_client(packet: Protocol.ClientPacket) -> Bytes
     Protocol.ClientPacket.Say(chat) ->
       Bytes.concat([ubyte_bytes(13), ubyte_bytes(chat.unused), Text.pack_text(chat.text)])
   end
+end
+
+def server_frame_size(id: Int) -> Result[Int] = SERVER_SIZES.get(id).to_result("unknown server packet id #{id}")
+
+## The packets of a stream of server bytes.
+def split_server_frames(data: Bytes) -> Result[List[Bytes]]
+  frames: List[Bytes] = []
+  offset = 0
+  while offset < data.length
+    size = try server_frame_size(data[offset])
+    frames = frames.push(data.slice(offset, size))
+    offset = offset + size
+  end
+
+  ok(frames)
+end
+
+## The 4-byte count and the blocks, from the chunk packets among the frames: the chunk data cut by the length fields,
+## joined and gunzipped.
+def level_stream(frames: List[Bytes]) -> Result[Bytes]
+  compressed = Bytes.concat(
+    frames.select { |frame| frame[0] == 3 }.map { |frame| frame.slice(3, read_short(frame, 1)) },
+  )
+
+  ok(Bytes.concat(try [compressed].lazy.gunzip().to_a))
 end
 
 def decode_server(frame: Bytes) -> Result[Protocol.ServerPacket]

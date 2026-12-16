@@ -94,23 +94,23 @@ def wait_for_log(events: Channel[String], message: String) -> Result[Void]
   ok()
 end
 
-## Waits, yielding, until the tasks that were cancelled have ended and no more than `before` are left.
+## Polls until the tasks that were cancelled have ended and no more than `before` are left.
 def tasks_back_to?(before: Int) -> Bool
   deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
   while Task.pending_count() > before and Time.monotonic_ms() < deadline
-    Task.sleep(0)
+    Task.sleep(5)
   end
 
   Task.pending_count() <= before
 end
 
-## Waits, yielding, until the only player of the room has this x; whether it came before the deadline.
+## Polls until the only player of the room has this x; whether it came before the deadline.
 def only_player_at_x?(server: Net.Server, x: Int) -> Bool
   deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
   found = false
   while not found and Time.monotonic_ms() < deadline
     found = Players.online(App.Room.roster(server.room).unwrap!).map { |player| player.pose.x } == [x]
-    Task.sleep(0)
+    Task.sleep(5)
   end
 
   found

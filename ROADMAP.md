@@ -313,21 +313,19 @@ and 7 ms p99; every edit arrived (76,000, as in `edit 20`).
 Where the time goes: the profile of the server (`make bench OPTS="--only move --runs 1 --profile FILE"`, with
 `--folded` for stacks) counts VM steps, on one scheduler and with no JIT, so read proportions, not times; the move
 window is the profile of `move 100` minus that of `idle 100`, which has the same joins. Ranked, with what each change
-is expected to give (expectations, not results):
+is expected to give (expectations, not results, but for item 1, which is done):
 
-1. Done (see the table after this list). A join builds and gzips the 4 MiB level again, with three 4 MiB copies of it. By hand, once (a throwaway script
-   that called the join packet builder in one process, timed each step with `Time.monotonic_ns` and read `/proc`
-   between rounds): 41 ms a join (`blocks` 4 ms, the u32 prefix and its copy 8 ms, gzip 28 ms), and 400 joins in a loop
-   took the process to 620 MiB. In the benchmark, `join 100` takes 3.8 s of CPU, which 100 times 41 ms explains.
-   Change: encode the packets of the level once for each version of it (a join takes them from the room; an edit drops
-   them; the saver of phase 7 needs the same compressed snapshot). Expected: the CPU of `join 100` down to a fraction
-   of a second, its level median from 440 ms to about 100 ms, and far less memory. Small, low risk. Made as the final
-   state, not a log: the room keeps the level packets and, for each block changed since, its last 0x06; at 512 changed
-   blocks it builds a new snapshot in a task from its immutable level, and what changes meanwhile is kept for the new
-   one. A join gets the packets and those changes; a loading player keeps one 0x06 per block too, so what the room
-   holds for it is bounded by distinct blocks. The 512 is the size of the compressed flat level (about 5 KiB) in
-   packets of 8 bytes, so what a join sends besides the snapshot stays of the same order; a rebuild costs 41 ms of
-   CPU outside the room.
+1. Done (the table after this list). A join built and gzipped the 4 MiB level again, with three 4 MiB copies of it. By
+   hand, once (a throwaway script that called the join packet builder in one process, timed each step with
+   `Time.monotonic_ns` and read `/proc` between rounds): 41 ms a join (`blocks` 4 ms, the u32 prefix and its copy 8 ms,
+   gzip 28 ms), and 400 joins in a loop took the process to 620 MiB; `join 100` took 3.8 s of CPU. Now the room keeps
+   the packets of the level and, for each block changed since, its last 0x06 (the final state, not a log). A join gets
+   both; a loading player keeps one 0x06 per block too, so what the room holds for it is bounded by distinct blocks. At
+   512 changed blocks the room builds a new snapshot in a task from its immutable level, and what changes meanwhile is
+   kept for the new one. The 512 is the size of the compressed flat level (about 5 KiB) in packets of 8 bytes, so what a
+   join sends besides the snapshot stays of the same order. Result: `join 100` takes 250 ms of CPU, its level median
+   76 ms, and it peaks at 43 MiB. Steady building costs a gzip of the level (41 ms of CPU) each 512 distinct blocks,
+   outside the room.
 2. `Crowds.tick` takes 45% of the steps of the move window; `poses_for` alone takes 33% because it filters the list of
    poses once for each player, n by n. Change: join the poses once and give each player that slice minus its own 10
    bytes. Expected: about a third of the server CPU while players move, and a cost that stops growing with the square
@@ -373,6 +371,10 @@ with one of 400 (28 collections against 40 in the profile of `move 100`). Edits 
 | move 100 | server cpu (%) | 36 (35 to 37) | 40 (35 to 40) |
 | move 100 | latency p99 (ms) | 54 (54 to 55) | 54 (54 to 54) |
 | move 100 | peak rss (MiB) | 417 (394 to 499) | 67 (59 to 67) |
+
+The owner decided not to do improvements 2 to 4 now: with the protocol's limit of 127 players there is room to spare,
+and they stay listed.
+
 Fine, no work needed: `idle` (no CPU), the room (every one of the 76,000 edits of `edit 20` arrived), the latency of
 poses (median 30 ms and p99 56 ms are the 50 ms tick by design), and the benchmark itself (110% of a core with 100
 players moving, the players on time: 100% sent, lag p99 12 ms).

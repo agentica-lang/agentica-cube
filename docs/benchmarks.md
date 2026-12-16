@@ -32,7 +32,8 @@ machine with the server, so compare the numbers with each other, not with those 
   flat world and 0.5 s with a classic one.
 - Memory changes a lot between runs: the collector runs when it runs.
 
-Not measured: how long a burst of joins holds up the room, one stalled client among many, sessions of hours, a real network.
+Not measured: how long a burst of joins holds up the room, one stalled client among many, sessions of hours, a real
+network.
 
 ## What could be faster
 

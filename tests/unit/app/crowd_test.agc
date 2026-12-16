@@ -1,3 +1,4 @@
+import Changes from "../../../src/app/changes"
 import Crowds from "../../../src/app/crowd"
 import Players from "../../../src/players/players"
 import {hex, notice, padded_text, said} from "../../support/hex"
@@ -15,12 +16,14 @@ def moved(id: String, x: String) -> Bytes = hex("08 #{id} #{x} 00 d3 00 70 01 02
 
 def block(block: String) -> Bytes = hex("06 00 01 00 05 00 02 #{block}")
 
+def other(block: String) -> Bytes = hex("06 00 02 00 05 00 02 #{block}")
+
 # The crowd of the connections 1, 2 and so on, which join in order with the names Ann, Bob, Cid: all loading.
 def loading(count: Int) -> Result[Crowds.Crowd]
   crowd = Crowds.new_crowd()
   names = ["Ann", "Bob", "Cid"]
   for conn in 1..count
-    crowd = (try Crowds.join(crowd, conn, names[conn - 1], pose(80))).crowd
+    crowd = (try Crowds.join(crowd, conn, names[conn - 1], pose(80), Changes.empty())).crowd
   end
 
   ok(crowd)
@@ -44,7 +47,7 @@ end
 
 def test_a_player_that_is_ready_is_shown_to_the_others_and_gets_them() -> Result[Void]
   crowd = try shown(1)
-  joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
+  joined = (try Crowds.join(crowd, 2, "Bob", pose(80), Changes.empty())).crowd
   update = Crowds.ready(joined, 2)
   try Test.eq(
     update.deliveries,
@@ -59,7 +62,7 @@ end
 
 def test_the_others_are_seen_at_their_current_pose() -> Result[Void]
   crowd = Crowds.move(try shown(1), 1, pose(40))
-  joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
+  joined = (try Crowds.join(crowd, 2, "Bob", pose(80), Changes.empty())).crowd
   Test.eq(
     Crowds.ready(joined, 2).deliveries,
     [
@@ -84,7 +87,7 @@ end
 
 def test_a_block_change_goes_to_the_players_that_are_ready_and_waits_for_the_loading() -> Result[Void]
   crowd = Crowds.ready(try loading(2), 1).crowd
-  update = Crowds.broadcast(crowd, block("07"))
+  update = Crowds.changed(crowd, block("07"))
   try Test.eq(update.deliveries, [to(1, block("07"))])
   Test.eq(
     Crowds.ready(update.crowd, 2).deliveries.map { |delivery| delivery.bytes }[0],
@@ -92,15 +95,27 @@ def test_a_block_change_goes_to_the_players_that_are_ready_and_waits_for_the_loa
   )
 end
 
-def test_what_waits_for_a_loading_player_comes_in_order_before_the_others() -> Result[Void]
+def test_what_waits_for_a_loading_player_is_the_final_state_of_each_block() -> Result[Void]
   crowd = Crowds.ready(try loading(2), 1).crowd
-  crowd = Crowds.broadcast(crowd, block("07")).crowd
-  crowd = Crowds.broadcast(crowd, block("08")).crowd
-  crowd = Crowds.broadcast(crowd, block("07")).crowd
+  crowd = Crowds.changed(crowd, block("07")).crowd
+  crowd = Crowds.changed(crowd, other("09")).crowd
+  crowd = Crowds.changed(crowd, block("08")).crowd
+  crowd = Crowds.changed(crowd, block("07")).crowd
   Test.eq(
     Crowds.ready(crowd, 2).deliveries[0],
-    to(2, notice("Bob joined") + block("07") + block("08") + block("07") + spawned("00", "Ann", "00 50")),
+    to(2, notice("Bob joined") + block("07") + other("09") + spawned("00", "Ann", "00 50")),
   )
+end
+
+def test_a_player_that_joins_gets_the_changes_its_level_lacks_and_the_later_ones_replace_them() -> Result[Void]
+  lacking = Changes.put(Changes.put(Changes.empty(), block("07")), other("09"))
+  crowd = (try Crowds.join(Crowds.new_crowd(), 1, "Ann", pose(80), lacking)).crowd
+  crowd = Crowds.changed(crowd, block("08")).crowd
+  Test.eq(Crowds.ready(crowd, 1).deliveries, [to(1, notice("Ann joined") + block("08") + other("09"))])
+end
+
+def test_a_player_that_joins_without_lacking_changes_gets_none() -> Result[Void]
+  Test.eq(Crowds.ready(try loading(1), 1).deliveries, [to(1, notice("Ann joined"))])
 end
 
 def test_an_answer_goes_to_its_player_only() -> Result[Void]
@@ -127,7 +142,7 @@ end
 def test_a_despawn_goes_out_before_the_spawn_that_reuses_its_id() -> Result[Void]
   crowd = try shown(2)
   left = Crowds.leave(crowd, 1)
-  again = try Crowds.join(left.crowd, 3, "Cid", pose(80))
+  again = try Crowds.join(left.crowd, 3, "Cid", pose(80), Changes.empty())
   try Test.eq(again.id, 0)
   arrived = Crowds.ready(again.crowd, 3)
   try Test.eq(left.deliveries, [to(2, hex("0c 00") + notice("Ann left"))])

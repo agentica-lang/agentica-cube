@@ -1,3 +1,4 @@
+import Snapshots from "../../src/app/snapshot"
 import Net from "../../src/net/net"
 import Protocol from "../../src/protocol/protocol"
 import {read_short, ubyte_bytes} from "../../src/protocol/numbers"
@@ -11,6 +12,8 @@ WIDTH = 256
 CELLS = 20
 MAX_BATCHES = 100
 BATCH = 5
+BUILD_Y = 6
+WARM = Snapshots.LIMIT + 1
 
 struct Builder
   socket: TCP.Socket
@@ -28,16 +31,22 @@ end
 # Every edit changes its cell: the cells are set again and again, each time with another block, so an update applied
 # out of order or lost shows in the level. The last edit tells the reader that it has everything.
 def edit(n: Int) -> Protocol.BlockEdit
-  Protocol.BlockEdit(x: n % CELLS, y: 5, z: 0, mode: 1, block: 1 + (n / CELLS) % 49)
+  Protocol.BlockEdit(x: n % CELLS, y: BUILD_Y, z: 0, mode: 1, block: 1 + (n / CELLS) % 49)
 end
+
+# A block of its own for each of the first edits, which the room keeps as changes since its snapshot until there are
+# enough for a new one.
+def warm(n: Int) -> Protocol.BlockEdit = Protocol.BlockEdit(x: n % WIDTH, y: 5, z: n / WIDTH, mode: 1, block: 1)
 
 def last_edit() -> Protocol.BlockEdit = Protocol.BlockEdit(x: 255, y: 63, z: 255, mode: 1, block: 49)
 
 def packet(edit: Protocol.BlockEdit) -> Bytes = encode_client(ClientPacket.Edit(edit))
 
-# Edits without pause until the joining player has a change after its level: a batch, then its answers, which keep the
-# pace of the room. The last edit is sent in any case. The bound keeps the test within the step budget of a test file.
+# The answers to the warm edits, then edits without pause until the joining player has a change after its level: a
+# batch, then its answers, which keep the pace of the room. The last edit is sent in any case. The bound keeps the test
+# within the step budget of a test file.
 def build(builder: Builder) -> Result[Void]
+  try read_answers(builder.socket, WARM)
   batches = 0
   while batches < MAX_BATCHES and not builder.stop.closed?
     first = batches * BATCH
@@ -94,7 +103,7 @@ def levels_until_last_edit(socket: TCP.Socket, stop: Channel[Bool]) -> Result[Se
   while frame != last_edit_frame()
     frame = try read_frame(socket)
     state = seen(state, frame)
-    if state.has_level and frame[0] == 6
+    if state.has_level and frame[0] == 6 and read_short(frame, 3) == BUILD_Y
       stop.close
     end
   end
@@ -109,6 +118,8 @@ def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_roo
   server = start(["--packet-rate", "1000000"])
   ann = try joined(server, "Ann")
   stop: Channel[Bool] = Channel.new()
+  # The room has to build a new snapshot as Bob joins: its level is the old one and the changes since, or the new one.
+  try send(ann, Bytes.concat((0...WARM).map { |n| packet(warm(n)) }))
   bob = connect(server)
   try send(bob, identify_as("Bob"))
   # Every edit of the builder comes after the join of Bob, so Bob gets some after its level whatever the timing.
@@ -117,15 +128,27 @@ def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_roo
   state = try levels_until_last_edit(bob, stop)
   try Test.assert(Task.await(builder).ok?, "the builder sent every edit")
   try Test.assert(state.changes.size > 1, "Bob got a change after its level besides the last edit")
-  room = try level_stream(try read_join(try join_again(server)))
+  room = try join_again(server)
   level = with_changes((try level_stream(state.chunks)).drop(4), state.changes)
-  try Test.assert(level == room.drop(4), "the level of the player is the level of the room")
+  try Test.assert(level == room, "the level of the player is the level of the room")
   try Net.stop(server)
   Test.assert(tasks_back_to?(before), "no task is left")
 end
 
-def join_again(server: Net.Server) -> Result[TCP.Socket]
+# The level of a player that joins now, with the changes that follow it: they end when it is shown the player Ann.
+def join_again(server: Net.Server) -> Result[Bytes]
   client = connect(server)
   try send(client, identify_as("Cid"))
-  ok(client)
+  state = Seen(chunks: [], has_level: false, changes: {})
+  for frame in try read_join(client)
+    state = seen(state, frame)
+  end
+
+  frame = try read_frame(client)
+  while frame[0] != 7
+    state = seen(state, frame)
+    frame = try read_frame(client)
+  end
+
+  ok(with_changes((try level_stream(state.chunks)).drop(4), state.changes))
 end

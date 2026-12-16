@@ -1,7 +1,9 @@
 ## A real TCP client of a server started in the test process on a free port.
 
+import Logger from "std/logger"
 import Config from "../../src/config"
 import Net from "../../src/net/net"
+import {server_frame_size} from "wire"
 
 READ_TIMEOUT_MS = 5_000
 
@@ -31,4 +33,63 @@ def closed_silently?(read: Result[Bytes]) -> Bool
     ok(data) -> data.empty?
     error(e) -> e.is_a?("net.closed")
   end
+end
+
+## Exactly `count` bytes, or the error of the socket.
+def read_exact(socket: TCP.Socket, count: Int) -> Result[Bytes]
+  received = "".bytes
+  while received.length < count
+    data = try TCP.recv_bytes(socket, count - received.length, READ_TIMEOUT_MS)
+    return error("connection closed", kind: "net.closed") if data.empty?
+
+    received = received + data
+  end
+
+  ok(received)
+end
+
+## The next packet the server sends, by the size its id has.
+def read_frame(socket: TCP.Socket) -> Result[Bytes]
+  id = try read_exact(socket, 1)
+  size = try server_frame_size(id[0])
+  rest = try read_exact(socket, size - 1)
+  ok(id + rest)
+end
+
+## The packets of a join: the server identification, the level and the player's own spawn, the last.
+def read_join(socket: TCP.Socket) -> Result[List[Bytes]]
+  frames: List[Bytes] = []
+  while frames.empty? or frames[frames.length - 1][0] != 7
+    frames = frames.push(try read_frame(socket))
+  end
+
+  ok(frames)
+end
+
+## Runs `body` with the log messages of the process in a channel, so a test can wait for the end of a session.
+def with_log(body: Fn[Channel[String], Result[Void]]) -> Result[Void]
+  events: Channel[String] = Channel.new()
+  try Logger.attach("test", Logger.Level.Info) do |event| _ = events.send(event.message, 0) end
+  result = body.call(events)
+  _ = Logger.detach("test")
+  result
+end
+
+def wait_for_log(events: Channel[String], message: String) -> Result[Void]
+  found = false
+  while not found
+    found = try events.recv(READ_TIMEOUT_MS) == message
+  end
+
+  ok()
+end
+
+## Waits, yielding, until the tasks that were cancelled have ended and no more than `before` are left.
+def tasks_back_to?(before: Int) -> Bool
+  deadline = Time.now_ms() + READ_TIMEOUT_MS
+  while Task.pending_count() > before and Time.now_ms() < deadline
+    Task.sleep(0)
+  end
+
+  Task.pending_count() <= before
 end

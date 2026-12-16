@@ -2,7 +2,9 @@
 
 import Decode from "decode"
 import Encode from "encode"
+import Fixed from "fixed"
 import Frame from "frame"
+import LevelStream from "level_stream"
 import Packets from "packets"
 
 export Packets.CLASSIC_VERSION
@@ -28,3 +30,6 @@ export Frame.Reader
 export Frame.Frames
 export Frame.new_reader
 export Frame.read_frames
+export Fixed.centre
+export Fixed.eye
+export LevelStream.level_chunks

@@ -10,7 +10,8 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 - `make install` (`agentica install`) fetches the packages of `agentica.lock` into `deps/` (ignored by git, not part of
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
-  (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`); `make run OPTS="--port 0"` takes a
+  (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
+  `--ping-ms`, `--idle-ms`); `make run OPTS="--port 0"` takes a
   free port. Ctrl-C or SIGTERM stops it.
 
 ## Tests and checks
@@ -50,24 +51,33 @@ src/
 │   ├── packets.agc            packet records and the two enums (client, server)
 │   ├── decode.agc             bytes to client packet
 │   ├── encode.agc             server packet to bytes
+│   ├── fixed.agc              fixed-point positions: block centre, eye height
 │   ├── frame.agc              client packet sizes by id, incremental reader
+│   ├── level_stream.agc       blocks to count, gzip (through Lazy) and chunks of 1024 with the percent
 │   ├── numbers.agc            the wire's shorts and bytes, read and written
 │   └── text.agc               64-byte space-padded strings, printable ASCII
+├── world/                     blocks and the level, pure
+│   ├── world.agc              facade
+│   ├── block.agc              the block ids of the flat level
+│   ├── level.agc              Level: dimensions and rows of blocks, one row per (y, z), in wire order
+│   └── flat.agc               the flat generator and the spawn point
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
 │   └── name.agc               the name rule
 ├── app/                       use cases
 │   ├── app.agc                facade
-│   └── admission.agc          who may join: the version and the name of an identification
+│   ├── admission.agc          who may join: the version and the name of an identification
+│   └── join.agc               the flat level, and the packets of a join: the level, then the own spawn
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
     ├── server.agc             starts dock (accept loop, one task per client, outbox) with our handler
-    └── connection.agc         the handler, one client: handshake, reply, close
+    └── connection.agc         the handler, one client: handshake, join, ping task, frames until it leaves
 tests/
-├── unit/                      mirrors src/: app, players, protocol, config_test.agc
-├── functional/                handshake_test.agc: real TCP on port 0
-└── support/                   client.agc (real TCP client, server on port 0), wire.agc (client packets to bytes,
-                               server packets from bytes), hex.agc, vectors.agc (packets with their bytes)
+├── unit/                      mirrors src/: app, players, protocol, world, config_test.agc
+├── functional/                handshake_test.agc, session_test.agc: real TCP on port 0
+└── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
+                               bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets with their
+                               bytes)
 scripts/                       tools in Agentica: coverage.agc (the gate), coverage_gate.agc and its test
 ```
 
@@ -124,6 +134,12 @@ main.agc, tests/            may import everything
   no reason packet; only a refusal worded by our code is sent. `Dock.stop` ends the handlers and their helpers (it
   closes their sockets); `Dock.wait` makes `main` end when the server ends. Dock closes a connection over
   `max_connections` without a reason.
+- Net, after the identification: the bytes that came with it in the same read pass to the session with the reader
+  state. One ping task per client, cancelled when the session ends; tests check `Task.pending_count` after the end.
+  `--idle-ms` is dock's `idle_ms` (a read that waits that long closes the socket) and must be more than
+  `--handshake-ms`, so it never fires before the deadline of the handshake.
+- The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
+  is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason
   packet when it can and logs the reason.

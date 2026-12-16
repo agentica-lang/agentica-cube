@@ -3,7 +3,8 @@ import Net from "../../src/net/net"
 import Protocol from "../../src/protocol/protocol"
 import {read_short, ubyte_bytes} from "../../src/protocol/numbers"
 import {
-  connect, identify_as, players_online?, read_arrival, read_frame, read_join, send, start, tasks_back_to?,
+  connect, identify_as, players_online?, read_arrival, read_frame, read_join, READ_TIMEOUT_MS, send, start,
+  tasks_back_to?,
 } from "../support/client"
 import {hex} from "../support/hex"
 import {encode_client, level_stream, ClientPacket} from "../support/wire"
@@ -11,7 +12,6 @@ import {encode_client, level_stream, ClientPacket} from "../support/wire"
 WIDTH = 256
 CELLS = 3
 MAX_BATCHES = 100
-MAX_PROBES = 100
 BATCH = 5
 BUILD_Y = 6
 WARM = Snapshots.LIMIT + 1
@@ -130,7 +130,8 @@ def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_roo
   builder = Task.spawn(&build, Builder(socket: ann, stop: stop))
   state = try levels_until_last_edit(bob, stop)
   try Test.assert(Task.await(builder).ok?, "the builder sent every edit")
-  try Test.assert(state.changes.size > 1, "Bob got a change after its level besides the last edit")
+  live = state.changes.keys.select { |at| at / (WIDTH * WIDTH) == BUILD_Y }
+  try Test.assert(not live.empty?, "Bob got an edit of the builder after its level besides the last edit")
   room = try join_renewed(server, first)
   level = with_changes((try level_stream(state.chunks)).drop(4), state.changes)
   try Test.assert(level == room, "the level of the player is the level of the room")
@@ -141,12 +142,18 @@ end
 # The level of a player that joins when the room has a new snapshot, with the changes that follow it: they end when it
 # is shown the player Ann. A player that gets the level of the first join, the snapshot of the start, is not it.
 def join_renewed(server: Net.Server, first: Bytes) -> Result[Bytes]
-  for probe in 0...MAX_PROBES
+  deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
+  probe = 0
+  while Time.monotonic_ms() < deadline
+    probe += 1
     client = connect(server)
     try send(client, identify_as("Cid#{probe}"))
     frames = try read_join(client)
     stream = try level_stream(frames)
-    next if stream == first
+    if stream == first
+      TCP.close(client)
+      next
+    end
 
     state = Seen(chunks: [], has_level: false, changes: {})
     for frame in frames

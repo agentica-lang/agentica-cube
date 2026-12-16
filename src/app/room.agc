@@ -120,7 +120,8 @@ module Room
       Msg.Move(conn, pose) -> Actor.continue(state.with(crowd: Crowds.move(state.crowd, conn, pose)))
       Msg.Edit(conn, edit) -> Actor.continue(edited(state, conn, edit))
       Msg.Say(conn, text) -> Actor.continue(sent(state, Crowds.say(state.crowd, conn, text)))
-      Msg.Renewed(level) -> Actor.continue(renewing(state.with(snapshot: Snapshots.renewed(state.snapshot, level))))
+      Msg.Renewed(packets) ->
+        Actor.continue(renewing(state.with(snapshot: Snapshots.renewed(state.snapshot, packets))))
       Msg.Roster(reply) ->
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
@@ -181,15 +182,15 @@ module Room
     return state if not Snapshots.due?(state.snapshot)
 
     inbox: Channel[Msg] = Actor.inbox()
-    Task.spawn(&build_level, Build(level: state.level, room: inbox.address))
+    Task.spawn_link(&build_level, Build(level: state.level, room: inbox.address))
     state.with(snapshot: Snapshots.building(state.snapshot))
   end
 
   def build_level(job: Build) -> Void
-    level = Join.level_packets(job.level)
+    packets = Join.level_packets(job.level)
     waiting = true
     while waiting
-      case Actor.cast(job.room, Msg.Renewed(level))
+      case Actor.cast(job.room, Msg.Renewed(packets))
         ok(_) -> waiting = false
         error(e) -> waiting = e.is_a?("channel.timeout")
       end

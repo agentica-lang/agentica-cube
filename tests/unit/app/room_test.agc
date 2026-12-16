@@ -236,10 +236,11 @@ end
 
 def test_a_room_stopped_while_it_builds_leaves_no_task() -> Result[Void]
   before = Task.pending_count()
-  room = built()
+  room = App.Room.start(App.flat_level(256, 64, 256), TICK_MS)
   out: Channel[Bytes] = Channel.new()
   try sent_by(room, 1, out)
   try edits(room, 0, Snapshots.LIMIT)
   try App.Room.stop(room)
+  try Test.assert(Task.pending_count() > before, "the build of the level outlives the room")
   Test.assert(tasks_back_to?(before), "no task is left")
 end

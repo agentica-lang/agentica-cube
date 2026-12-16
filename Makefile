@@ -2,6 +2,8 @@
 AGC ?= agentica
 COVERAGE_MIN := 80
 SOURCES := main.agc src tests scripts
+# The slow-client test sends the server about a hundred thousand edits, more than the step budget of a test file.
+TEST_FLAGS := --max-steps unlimited
 
 .PHONY: install check fmt-check test coverage coupling run
 
@@ -16,7 +18,7 @@ fmt-check:
 	$(AGC) fmt --check
 
 test:
-	$(AGC) test tests scripts
+	$(AGC) test $(TEST_FLAGS) tests scripts
 
 # The server on 127.0.0.1:25565; options after OPTS, such as OPTS="--port 0".
 run:
@@ -26,7 +28,7 @@ run:
 # uncovered (scripts/coverage_gate.agc).
 coverage:
 	rm -f coverage/lcov.info
-	$(AGC) test --coverage tests scripts
+	$(AGC) test $(TEST_FLAGS) --coverage tests scripts
 	$(AGC) scripts/coverage.agc coverage/lcov.info src $(COVERAGE_MIN)
 
 # The dependency rule of AGENTS.md. Each rule is a search that must find nothing: rg exits 1 for no match, and a match

@@ -3,6 +3,7 @@
 import {Pose} from "pose"
 
 struct Player
+  conn: Int
   id: Int
   name: String
   pose: Pose
@@ -27,7 +28,7 @@ def join(roster: Roster, conn: Int, name: String, pose: Pose) -> Result[Joined]
   return error("name already in use") if players.any? { |player| player.name.downcase == name.downcase }
 
   id = try free_id(Set.new(players.map { |player| player.id }))
-  joined = roster.players.put(conn, Player(id: id, name: name, pose: pose))
+  joined = roster.players.put(conn, Player(conn: conn, id: id, name: name, pose: pose))
   ok(Joined(roster: Roster(players: joined), id: id))
 end
 

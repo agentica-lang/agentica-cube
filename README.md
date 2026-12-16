@@ -3,9 +3,9 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Status: the project skeleton, the CI, the codec of the Classic wire format and the first four phases are implemented:
+Status: the project skeleton, the CI, the codec of the Classic wire format and the first five phases are implemented:
 the server accepts connections, exchanges the identification, sends a flat level, where the client stands and stays
-connected, follows the client's position and answers its block edits.
+connected, follows the client's position, and several players see each other move and build in the same level.
 The plan is in [ROADMAP.md](ROADMAP.md), the rules in [AGENTS.md](AGENTS.md). Everything below that says "will"
 describes the goal, not the code.
 
@@ -30,9 +30,11 @@ the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any user
 loads a flat level of 256 x 64 x 256 (`--width`, `--height`, `--length` change it, at most 256 each), stands on the
 grass at its middle and stays connected while it is idle. The name must be free (case ignored). The server keeps the
 client's position and sends it back to the spawn when it goes more than 128 blocks outside the level; blocks 1 to 49
-can be placed and any block broken except the bottom layer, and the server puts back a refused one; other players do
-not see the edits yet, and chat has no effect. The first three phases were checked with ClassiCube 1.4.0 (what is left
-of the third is in [ROADMAP.md](ROADMAP.md)) and all of them, in the tests, with hand-written bytes.
+can be placed and any block broken except the bottom layer, and the server puts back a refused one. Players see each
+other appear, move (the poses go out 20 times a second) and leave, and every change of a block reaches all of them;
+a client that stops reading is dropped (`--max-outbox-bytes`). Chat has no effect yet. The first four phases were
+checked with ClassiCube 1.4.0 (what is left is in [ROADMAP.md](ROADMAP.md)) and all of them, in the tests, with
+hand-written bytes.
 
 ## References
 

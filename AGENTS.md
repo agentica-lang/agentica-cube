@@ -11,12 +11,13 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
-  `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
+  `--ping-ms`, `--idle-ms`, `--packet-rate`, `--max-outbox-bytes`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
 
 ## Tests and checks
 
 - `make check`: the coupling rules, then `agentica check`. `make fmt-check`: `agentica fmt --check`. `make test`:
-  `agentica test tests scripts`. `make coupling`: the dependency rule alone. `make coverage`: runs the tests once and
+  `agentica test --max-steps unlimited tests scripts` (a test file has a step budget of 1,000,000 a test, which the
+  slow-client test passes: it sends about 100,000 edits; a test still has 30 seconds). `make coupling`: the dependency rule alone. `make coverage`: runs the tests once and
   fails under 80% line coverage of `src/`; a source file no test loads counts as uncovered, never as absent; the report
   prints the figure per file. Never lower the gate or exclude files to pass it.
 - CI (`.github/workflows/ci.yml`) runs `make install`, `check` (coupling first), `fmt-check` and `coverage` on the
@@ -71,7 +72,8 @@ src/
 │   ├── admission.agc          who may join: the version and the name of an identification
 │   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
-│   └── room.agc               the room actor: owns the level and the roster; join, leave, move, edit, roster
+│   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
+│   └── room.agc               the room actor: owns the level and the crowd; join, ready, leave, move, edit, roster
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
     ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler
@@ -79,7 +81,8 @@ src/
     └── bucket.agc             token bucket of a connection's packets, pure, takes the time as an argument
 tests/
 ├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
-├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc: real TCP on port 0
+├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
+                               multiplayer_test.agc, consistent_join_test.agc, slow_client_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
                                bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
                                with their bytes)
@@ -144,12 +147,25 @@ main.agc, tests/            may import everything
   state. One ping task per client, cancelled when the session ends; tests check `Task.pending_count` after the end.
   `--idle-ms` is dock's `idle_ms` (a read that waits that long closes the socket). `--ping-ms` stays under
   the 30 s after which ClassiCube drops a silent server.
-- The room is one actor that owns the level and the roster; the connection reaches it through `App.Room`: `join` is a
-  call, `move` and `leave` are casts. A refused join (name taken, roster full) is a kick with our words. The roster
+- The room is one actor that owns the level and the crowd (the roster, who is still loading, who moved); the
+  connection reaches it through `App.Room`: `join` is a call, `ready`, `move`, `edit` and `leave` are casts. A refused join (name taken, roster full) is a kick with our words. The roster
   entry belongs to dock's connection id, and `Dock.on_close` sends the leave, so every way out frees it once: a
   second leave, or one that comes after a new connection took the same name or id, finds nothing. `Dock.watch` ties
   the server to the room task, so a crash of the room ends the server with an error; `Net.stop` ends dock, then the
   room.
+- Net, join: a joined player is loading, and nothing from the room reaches it until the connection has handed the
+  level to dock (`Dock.send` of the identification, the level and the own spawn) and cast `ready`; block changes
+  meanwhile are kept by the room, in order, and sent first. Then the player gets a 0x07 for each other player that is
+  ready, and they get its 0x07. Others have their roster id (0 to 126), 255 is the player itself. A leave sends 0x0c to
+  the players that are ready, none when the player never was; one actor, so a despawn goes out before the spawn that
+  reuses its id. Which packets go to whom is `app/crowd.agc`, which does no I/O and returns deliveries; the room
+  sends them, each broadcast encoded once. The send functions ignore a failed send: dock closes a client whose
+  outbox passes `--max-outbox-bytes` (one cap, also during the download) or whose write takes 5 seconds, and
+  `on_close` sends the leave.
+- Net, movement of others: only the absolute 0x08, with the y the client sent (ClassiCube shifts it the same way for
+  every player but itself). The room collects the poses and, every `tick_ms` (50, a `Config` field without option;
+  `Actor.Timeout` of kind Deadline, no timer task), sends each ready player one packet with the latest pose of every
+  other player that moved; nobody gets its own pose, and nothing is sent when nobody moved.
 - Net, pose (0x08): the id field is ignored. The connection drops a pose equal to the last one, casts the others
   into the room (a full mailbox drops the move: poses are soft state, and a dropped pose is not remembered as the last,
   so the next equal one is sent again), and answers a pose more than 128 blocks outside the level, on any side, with a
@@ -159,8 +175,9 @@ main.agc, tests/            may import everything
 - Net, edit (0x05): the connection casts it into the room and waits for a place in the inbox (`App.Room.edit`, an
   edit is never lost, unlike a pose); a room that does not take it in 5 seconds is a kick ("server busy"). At join the
   connection gives the room a function that writes bytes to its client (`Dock.send`, never waits): the room does not
-  know dock, and it is the only way out of the room. The room answers every edit inside the level with 0x06 holding
-  the block that is really there, accepted or refused; one outside the level has no block to answer and is ignored.
+  know dock, and it is the only way out of the room. An edit that changes a block is sent as 0x06 to every ready player, the
+  sender included, and kept for the loading ones; one that does not (refused, or the same block) is answered to the
+  sender only, with the block that is really there; one outside the level is ignored.
   The rules (mode 0 or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are
   `World.apply`, which returns the same level for a refused edit. The packet bucket is the only limit on edits.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`

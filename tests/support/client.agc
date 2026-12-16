@@ -76,6 +76,14 @@ def read_join(socket: TCP.Socket) -> Result[List[Bytes]]
   ok(frames)
 end
 
+## A player that has the level and itself: the join read to its end.
+def joined(server: Net.Server, name: String) -> Result[TCP.Socket]
+  client = connect(server)
+  try send(client, identify_as(name))
+  try read_join(client)
+  ok(client)
+end
+
 ## Runs `body` with the log messages of the process in a channel, so a test can wait for the end of a session.
 def with_log(body: Fn[Channel[String], Result[Void]]) -> Result[Void]
   events: Channel[String] = Channel.new()

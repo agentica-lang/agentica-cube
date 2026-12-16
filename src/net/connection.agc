@@ -78,10 +78,20 @@ def play(play: Play, name: String, opened: Protocol.Frames) -> Result[Void]
   sent = Dock.send(conn, hello + joined)
   return error("connection closed", kind: "net.closed") if not sent.ok?
 
+  try ready(play)
   pinger = Task.spawn do ping(conn, config.ping_ms) end
   ended = read_session(play, opened)
   Task.cancel(pinger)
   ended
+end
+
+# The level is in dock's outbox: the room may show this player to the others and send it what came meanwhile. A room
+# that does not take it in time is busy, as for an edit.
+def ready(play: Play) -> Result[Void]
+  case App.Room.ready(play.shared.room, play.conn.id)
+    ok(_) -> ok()
+    error(_) -> error("server busy")
+  end
 end
 
 # A failure of the socket has no reader to tell; a refusal is worded by our code and sent.

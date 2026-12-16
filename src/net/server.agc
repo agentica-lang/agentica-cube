@@ -14,13 +14,14 @@ end
 
 ## Listens and serves; port 0 in the config picks a free port, which is `server.port`. The clock is in milliseconds.
 def start(config: Config, clock: Fn[Int]) -> Result[Server]
-  room = App.Room.start(App.flat_level(config.width, config.height, config.length))
+  room = App.Room.start(App.flat_level(config.width, config.height, config.length), config.tick_ms)
   shared = Connection.Shared(config: config, room: room, clock: clock)
   options = Dock.Config(
     port: config.port,
     host: config.host,
     max_connections: config.max_connections,
     idle_ms: config.idle_ms,
+    max_outbox_bytes: config.max_outbox_bytes,
   )
 
   dock = Dock.on_close(options) do |conn| App.Room.leave(room, conn.id) end

@@ -1,0 +1,165 @@
+import Crowds from "../../../src/app/crowd"
+import Players from "../../../src/players/players"
+import {hex, padded_text} from "../../support/hex"
+
+def pose(x: Int) -> Players.Pose = Players.Pose(x: x, y: 211, z: 112, yaw: 1, pitch: 2)
+
+def to(conn: Int, bytes: Bytes) -> Crowds.Delivery = Crowds.Delivery(conn: conn, bytes: bytes)
+
+# 0x07 of a player standing at x 80 with yaw 1 and pitch 2, and 0x08 of the same at another x.
+def spawned(id: String, name: String, x: String) -> Bytes
+  hex("07 #{id}") + padded_text(name, 64) + hex("#{x} 00 d3 00 70 01 02")
+end
+
+def moved(id: String, x: String) -> Bytes = hex("08 #{id} #{x} 00 d3 00 70 01 02")
+
+def block(block: String) -> Bytes = hex("06 00 01 00 05 00 02 #{block}")
+
+# The crowd of the connections 1, 2 and so on, which join in order with the names Ann, Bob, Cid: all loading.
+def loading(count: Int) -> Result[Crowds.Crowd]
+  crowd = Crowds.new_crowd()
+  names = ["Ann", "Bob", "Cid"]
+  for conn in 1..count
+    crowd = (try Crowds.join(crowd, conn, names[conn - 1], pose(80))).crowd
+  end
+
+  ok(crowd)
+end
+
+# The same, with every player ready.
+def shown(count: Int) -> Result[Crowds.Crowd]
+  crowd = try loading(count)
+  for conn in 1..count
+    crowd = Crowds.ready(crowd, conn).crowd
+  end
+
+  ok(crowd)
+end
+
+def test_a_loading_player_has_an_id_and_is_shown_to_nobody() -> Result[Void]
+  crowd = try loading(2)
+  try Test.eq(Players.count(Crowds.roster(crowd)), 2)
+  Test.eq(Players.find(Crowds.roster(crowd), 2).unwrap!.id, 1)
+end
+
+def test_a_player_that_is_ready_is_shown_to_the_others_and_gets_them() -> Result[Void]
+  crowd = try shown(1)
+  joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
+  update = Crowds.ready(joined, 2)
+  try Test.eq(update.deliveries, [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 50"))])
+  Test.eq(Crowds.ready(update.crowd, 2).deliveries, [])
+end
+
+def test_the_others_are_seen_at_their_current_pose() -> Result[Void]
+  crowd = Crowds.move(try shown(1), 1, pose(40))
+  joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
+  Test.eq(
+    Crowds.ready(joined, 2).deliveries,
+    [to(2, spawned("00", "Ann", "00 28")), to(1, spawned("01", "Bob", "00 50"))],
+  )
+end
+
+def test_two_players_that_load_together_are_shown_when_the_second_is_ready() -> Result[Void]
+  crowd = try loading(2)
+  first = Crowds.ready(crowd, 1)
+  try Test.eq(first.deliveries, [])
+  Test.eq(
+    Crowds.ready(first.crowd, 2).deliveries,
+    [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 50"))],
+  )
+end
+
+def test_a_block_change_goes_to_the_players_that_are_ready_and_waits_for_the_loading() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  update = Crowds.broadcast(crowd, block("07"))
+  try Test.eq(update.deliveries, [to(1, block("07"))])
+  Test.eq(
+    Crowds.ready(update.crowd, 2).deliveries.map { |delivery| delivery.bytes }[0],
+    block("07") + spawned("00", "Ann", "00 50"),
+  )
+end
+
+def test_what_waits_for_a_loading_player_comes_in_order_before_the_others() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  crowd = Crowds.broadcast(crowd, block("07")).crowd
+  crowd = Crowds.broadcast(crowd, block("08")).crowd
+  crowd = Crowds.broadcast(crowd, block("07")).crowd
+  Test.eq(
+    Crowds.ready(crowd, 2).deliveries[0],
+    to(2, block("07") + block("08") + block("07") + spawned("00", "Ann", "00 50")),
+  )
+end
+
+def test_an_answer_goes_to_its_player_only_and_waits_while_it_loads() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  try Test.eq(Crowds.answer(crowd, 1, block("07")).deliveries, [to(1, block("07"))])
+  waiting = Crowds.answer(crowd, 2, block("09"))
+  try Test.eq(waiting.deliveries, [])
+  Test.eq(Crowds.ready(waiting.crowd, 2).deliveries[0], to(2, block("09") + spawned("00", "Ann", "00 50")))
+end
+
+def test_a_player_that_leaves_is_despawned_for_the_players_that_are_ready_only() -> Result[Void]
+  crowd = Crowds.ready(try loading(3), 2).crowd
+  crowd = Crowds.ready(crowd, 1).crowd
+  update = Crowds.leave(crowd, 1)
+  try Test.eq(update.deliveries, [to(2, hex("0c 00"))])
+  Test.eq(Players.count(Crowds.roster(update.crowd)), 2)
+end
+
+def test_a_player_that_leaves_while_loading_was_never_shown() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  update = Crowds.leave(crowd, 2)
+  try Test.eq(update.deliveries, [])
+  try Test.eq(Crowds.ready(update.crowd, 2).deliveries, [])
+  Test.eq(Crowds.leave(update.crowd, 2).deliveries, [])
+end
+
+def test_a_despawn_goes_out_before_the_spawn_that_reuses_its_id() -> Result[Void]
+  crowd = try shown(2)
+  left = Crowds.leave(crowd, 1)
+  again = try Crowds.join(left.crowd, 3, "Cid", pose(80))
+  try Test.eq(again.id, 0)
+  arrived = Crowds.ready(again.crowd, 3)
+  try Test.eq(left.deliveries, [to(2, hex("0c 00"))])
+  Test.eq(arrived.deliveries, [to(3, spawned("01", "Bob", "00 50")), to(2, spawned("00", "Cid", "00 50"))])
+end
+
+def test_a_tick_without_a_move_sends_nothing() -> Result[Void] = Test.eq(Crowds.tick(try shown(3)).deliveries, [])
+
+def test_a_mover_is_sent_to_the_others_and_not_to_itself() -> Result[Void]
+  crowd = Crowds.move(try shown(3), 2, pose(40))
+  update = Crowds.tick(crowd)
+  Test.eq(update.deliveries, [to(1, moved("01", "00 28")), to(3, moved("01", "00 28"))])
+end
+
+def test_the_second_tick_sends_nothing_and_a_mover_is_sent_once_with_its_latest_pose() -> Result[Void]
+  crowd = Crowds.move(Crowds.move(try shown(2), 2, pose(40)), 2, pose(41))
+  update = Crowds.tick(crowd)
+  try Test.eq(update.deliveries, [to(1, moved("01", "00 29"))])
+  Test.eq(Crowds.tick(update.crowd).deliveries, [])
+end
+
+def test_several_movers_make_one_send_each_and_nobody_gets_its_own_pose() -> Result[Void]
+  crowd = Crowds.move(Crowds.move(try shown(3), 1, pose(10)), 2, pose(20))
+  update = Crowds.tick(crowd)
+  try Test.eq(update.deliveries.map { |delivery| delivery.conn }, [1, 2, 3])
+  try Test.eq(update.deliveries[0].bytes, moved("01", "00 14"))
+  try Test.eq(update.deliveries[1].bytes, moved("00", "00 0a"))
+  Test.eq(update.deliveries[2].bytes, moved("00", "00 0a") + moved("01", "00 14"))
+end
+
+def test_a_loading_player_is_in_no_batch_and_its_pose_waits_for_its_spawn() -> Result[Void]
+  crowd = Crowds.move(Crowds.ready(try loading(2), 1).crowd, 2, pose(40))
+  try Test.eq(Crowds.tick(crowd).deliveries, [])
+  Test.eq(
+    Crowds.ready(crowd, 2).deliveries,
+    [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 28"))],
+  )
+end
+
+def test_a_player_that_left_before_the_tick_is_not_sent() -> Result[Void]
+  crowd = Crowds.move(try shown(3), 2, pose(40))
+  left = Crowds.leave(crowd, 2)
+  try Test.eq(Crowds.tick(left.crowd).deliveries, [])
+  Test.eq(Crowds.tick(Crowds.move(left.crowd, 2, pose(5))).deliveries, [])
+end

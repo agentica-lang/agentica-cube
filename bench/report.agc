@@ -28,7 +28,7 @@ def table(runs: List[List[Metric]]) -> String
 end
 
 ## An error when a timed scenario measured nothing: no packet of another player arrived, or an edit that did not reach
-## every other player (when nobody joins late, that is a number known in advance).
+## every other player of the load (that is a number known in advance).
 def verify(plan: Plan.Plan, outcome: Crowd.Outcome) -> Result[Void]
   return ok() if not Plan.timed?(plan) or plan.load == Plan.Load.Idle
 
@@ -36,7 +36,7 @@ def verify(plan: Plan.Plan, outcome: Crowd.Outcome) -> Result[Void]
   return error("#{plan.name}: no packet of another player arrived") if received == 0
 
   due = plan.clients * (plan.clients - 1) * plan.seconds * Plan.PACKET_RATE
-  if plan.load == Plan.Load.Edits and plan.joiners == 0 and received != due
+  if plan.load == Plan.Load.Edits and received != due
     return error("#{plan.name}: #{received} edits arrived, #{due} were due")
   end
 

@@ -23,25 +23,30 @@ def outcome(lag_ms: Map[Int, Int], server_cpu_ms: Int, bench_cpu_ms: Int) -> Cro
   )
 end
 
-def names(metrics: List[Report.Metric]) -> List[String] = metrics.map { |metric| metric.name }
+def value_of(metrics: List[Report.Metric], name: String) -> Int
+  metrics.find { |metric| metric.name == name }.unwrap!.value
+end
+
+def has?(metrics: List[Report.Metric], name: String) -> Bool = metrics.any? { |metric| metric.name == name }
 
 def test_a_join_has_the_time_of_the_level_the_cpu_and_the_memory() -> Result[Void]
   metrics = Report.metrics(JOIN, outcome({0: 40}, 500, 100))
-  try Test.eq(metrics[0], Report.Metric(scenario: "join 2", name: "level median (ms)", value: 40))
-  try Test.eq(metrics[1].value, 60)
-  try Test.eq(metrics[2].value, 500)
-  try Test.eq(metrics[3].value, 200)
-  Test.eq(metrics[5].value, 300)
+  try Test.eq(value_of(metrics, "level median (ms)"), 40)
+  try Test.eq(value_of(metrics, "level max (ms)"), 60)
+  try Test.eq(value_of(metrics, "server cpu (ms)"), 500)
+  try Test.eq(value_of(metrics, "rss at start (MiB)"), 200)
+  Test.eq(value_of(metrics, "peak rss (MiB)"), 300)
 end
 
 def test_a_load_has_the_percent_of_cpu_and_the_latency() -> Result[Void]
   metrics = Report.metrics(MOVE, outcome({0: 40}, 500, 100))
-  try Test.eq(names(metrics).take(2), ["server cpu (%)", "bench cpu (%)"])
-  try Test.eq(metrics[0].value, 50)
-  try Test.eq(metrics[1].value, 10)
-  try Test.eq(metrics[4].value, 10)
-  try Test.eq(metrics[5].value, 50)
-  Test.eq(metrics[8].value, 100)
+  try Test.eq(value_of(metrics, "server cpu (%)"), 50)
+  try Test.eq(value_of(metrics, "bench cpu (%)"), 10)
+  try Test.eq(value_of(metrics, "latency median (ms)"), 10)
+  try Test.eq(value_of(metrics, "latency p99 (ms)"), 50)
+  try Test.eq(value_of(metrics, "received"), 4)
+  try Test.eq(value_of(metrics, "sent (% of expected)"), 100)
+  Test.assert(not has?(metrics, "joiners level median (ms)"), "only a plan with joiners has their level time")
 end
 
 def test_the_table_has_a_row_for_each_metric_with_the_median_and_both_ends() -> Result[Void]
@@ -78,16 +83,12 @@ def test_the_edits_that_arrive_are_exactly_those_due_to_the_other_players() -> R
   try Test.ok?(Report.verify(EDIT, due))
   try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 39})))
   try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 41})))
-  Test.ok?(Report.verify(BUILD, due.with(latency_ms: {1: 99})))
+  Test.error?(Report.verify(BUILD, due.with(latency_ms: {1: 41})))
 end
 
 def test_the_joiners_of_a_build_have_their_own_level_time() -> Result[Void]
   metrics = Report.metrics(BUILD, outcome({0: 40}, 500, 100))
-  Test.eq(
-    names(metrics).take(6),
-    [
-      "server cpu (%)", "bench cpu (%)", "rss (MiB)", "peak rss (MiB)", "joiners level median (ms)",
-      "joiners level max (ms)",
-    ],
-  )
+  try Test.eq(value_of(metrics, "joiners level median (ms)"), 40)
+  try Test.eq(value_of(metrics, "joiners level max (ms)"), 60)
+  Test.ok?(Report.verify(BUILD, outcome({0: 40}, 500, 100).with(latency_ms: {1: 40})))
 end

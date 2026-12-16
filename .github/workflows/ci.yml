@@ -51,6 +51,6 @@ jobs:
       - name: Coverage
         run: make coverage
 
-      # Few players for a second: a scenario that does not finish fails.
+      # Few players for a second: fails when a scenario does not finish or measures nothing.
       - name: Bench smoke
         run: make bench-smoke

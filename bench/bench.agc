@@ -17,8 +17,7 @@ struct Options
 end
 
 def main() -> Void
-  options = options(OP.run!(OP.parse(parser(), System.args())))
-  case bench(options)
+  case run(OP.run!(OP.parse(parser(), System.args())))
     error(e) ->
       IO.warn("bench failed: #{e.message}")
       System.exit(1)
@@ -39,7 +38,11 @@ def parser() -> OP.Parser
     "Runs players against the server and prints a table",
     [],
     [
-      Opt(name: "smoke", kind: Kind.Flag, help: "few players for a second: only checks that the scenarios finish"),
+      Opt(
+        name: "smoke",
+        kind: Kind.Flag,
+        help: "few players for a second: fails when a scenario does not finish or measures nothing",
+      ),
       Opt(name: "runs", kind: Kind.Int, default: "3", min: some(1), help: "runs of each scenario"),
       Opt(name: "only", help: "one scenario by its name (move 100) or a group by its first word (move)"),
       Opt(name: "profile", help: "write the VM profile of the server to this file"),
@@ -48,18 +51,29 @@ def parser() -> OP.Parser
   )
 end
 
-def options(parsed: OP.Parsed) -> Options
+def run(parsed: OP.Parsed) -> Result[Void]
+  options = try options(parsed)
+  bench(options)
+end
+
+def options(parsed: OP.Parsed) -> Result[Options]
+  profile = OP.optional_string(parsed, "profile")
+  folded = OP.flag(parsed, "folded")
+  return error("--folded needs --profile") if profile.none? and folded
+
   env: Map[String, String] = {}
-  case OP.optional_string(parsed, "profile")
-    some(path) -> env = Server.profile_env(path, OP.flag(parsed, "folded"))
+  case profile
+    some(path) -> env = Server.profile_env(path, folded)
     none -> nil
   end
 
-  Options(
-    smoke: OP.flag(parsed, "smoke"),
-    runs: OP.int(parsed, "runs"),
-    only: OP.optional_string(parsed, "only").unwrap_or(""),
-    env: env,
+  ok(
+    Options(
+      smoke: OP.flag(parsed, "smoke"),
+      runs: OP.int(parsed, "runs"),
+      only: OP.optional_string(parsed, "only").unwrap_or(""),
+      env: env,
+    ),
   )
 end
 

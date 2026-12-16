@@ -26,7 +26,7 @@ run:
 bench:
 	$(AGC) bench/bench.agc $(OPTS)
 
-# Few players for a second: fails only when a scenario does not finish.
+# Few players for a second: fails when a scenario does not finish or measures nothing.
 bench-smoke:
 	$(AGC) bench/bench.agc --smoke --runs 1
 

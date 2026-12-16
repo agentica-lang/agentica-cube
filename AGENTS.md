@@ -13,9 +13,9 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
   `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
-  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is checked. Linux only: it reads `/proc`. `make bench-smoke` runs few
-  players for a second and fails only when a scenario does not finish; CI runs it. Run `make bench` alone on the
-  machine: the server and the players share its cores.
+  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is compared with a target. Linux only:
+  it reads `/proc`. `make bench-smoke` runs few players for a second and fails when a scenario does not finish or
+  measures nothing; CI runs it. Run `make bench` alone on the machine: the server and the players share its cores.
 
 ## Tests and checks
 

@@ -1,6 +1,6 @@
 ## Synthetic players over real TCP. They join together, then send poses or edits at a steady rate, and count how long
-## what the others sent took to reach them; the joiners of a plan come one by one while the others work. The numbers
-## are counts by value in tables the players share.
+## what the others sent took to reach the players of the load; the joiners of a plan come one by one while they work.
+## The numbers are counts by value in tables the players share.
 
 import Plan from "plan"
 import Server from "server"
@@ -60,7 +60,7 @@ def run(server: Server.Server, plan: Plan.Plan) -> Result[Outcome]
   try wait_for(crowd.joined, plan.joiners, JOIN_WAIT_MS)
   done = try snapshot(server)
   at_end = try Usage.read(server.pid)
-  for _ in late
+  for _ in clients + late
     _ = crowd.stop.send(0, 0)
   end
 
@@ -147,7 +147,8 @@ def wait_for(channel: Channel[Int], count: Int, wait_ms: Int) -> Result[Void]
 end
 
 # One player: it owns its socket, listens in a task, and sends from its own. A joiner waits for its turn to connect and
-# for the end of the run, and sends nothing.
+# sends nothing. Every player listens until all of them have sent and joined: a slow one still gets what the fast ones
+# sent last.
 def play(player: Player) -> Result[Void]
   crowd = player.crowd
   plan = crowd.plan
@@ -160,13 +161,13 @@ def play(player: Player) -> Result[Void]
   socket = try TCP.connect("127.0.0.1", crowd.port, CONNECT_MS)
   try TCP.send_bytes(socket, identify_as("bench#{player.index}"), SEND_MS)
   listener = Task.spawn(&listen, Listen(player: player, socket: socket, started_ms: started_ms))
-  if late
-    try crowd.stop.recv(plan.seconds * 1_000 + JOIN_WAIT_MS)
-  else
+  if not late
     try crowd.go.recv(JOIN_WAIT_MS)
     try send_load(player, socket)
     _ = crowd.sent.send(0, 0)
   end
+
+  try crowd.stop.recv(plan.seconds * 1_000 + JOIN_WAIT_MS)
 
   case Task.await(listener, DRAIN_MS)
     Await.Done(ended) -> error("the player stopped listening: #{try_message(ended)}")
@@ -267,7 +268,9 @@ def listen(listen: Listen) -> Result[Void]
       end
     end
 
-    count_latencies(player, cut.frames, received_ms)
+    if not Plan.joiner?(crowd.plan, player.index)
+      count_latencies(player, cut.frames, received_ms)
+    end
   end
 
   ok()
@@ -276,7 +279,7 @@ end
 def count_latencies(player: Player, frames: List[Bytes], received_ms: Int) -> Void
   latencies = case player.crowd.plan.load
     Plan.Load.Poses -> pose_latencies(frames, received_ms)
-    Plan.Load.Edits -> edit_latencies(frames, received_ms, own_block(player))
+    Plan.Load.Edits -> edit_latencies(frames, received_ms, Stamp.player_block(player.index))
     Plan.Load.Idle -> []
   end
 
@@ -295,15 +298,6 @@ def others_due(plan: Plan.Plan, index: Int) -> Int
     0
   else
     plan.clients - 1
-  end
-end
-
-# The block that a player of the load puts; a joiner puts none.
-def own_block(player: Player) -> Int
-  if Plan.joiner?(player.crowd.plan, player.index)
-    0
-  else
-    Stamp.player_block(player.index)
   end
 end
 

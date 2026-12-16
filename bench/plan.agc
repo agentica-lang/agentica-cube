@@ -41,6 +41,9 @@ def scenarios(smoke: Bool) -> List[Plan]
   end
 end
 
+## The name a player joins with.
+def player_name(index: Int) -> String = "bench#{index}"
+
 def timed?(plan: Plan) -> Bool = plan.seconds > 0
 
 ## Whether the player of this index is one of the `joiners`, who come after the `clients`.

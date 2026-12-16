@@ -10,6 +10,8 @@ can do for networking: many connections, each with its own tasks, around one sha
 - Flat worlds, or hills, caves, lakes and trees from a seed.
 - The world is saved as you build and is there after a restart.
 - 100 players joining at once get a flat world in under 0.1 seconds ([benchmarks](docs/benchmarks.md)).
+- Measured side by side with cserver and MCGalaxy on the same load
+  ([comparison](docs/benchmarks.md#compared-with-cserver-and-mcgalaxy)).
 
 ## Run it
 

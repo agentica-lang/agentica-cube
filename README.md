@@ -1,7 +1,8 @@
 # agentica-cube
 
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica). Join with the
-[ClassiCube](https://www.classicube.net/) client, build with your friends and chat.
+[ClassiCube](https://www.classicube.net/) client, build with your friends and chat. It shows what Agentica
+can do for networking: many connections, each with its own tasks, around one shared world.
 
 ![A world made with --generator classic --seed 2, seen in ClassiCube](docs/classic-world.png)
 

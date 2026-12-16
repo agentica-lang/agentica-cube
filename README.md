@@ -30,7 +30,8 @@ username and an empty mppass.
 
 The world is saved in `world.db` in the working folder (`--world FILE` chooses another; `--world :memory:` saves
 nothing), a few seconds after a change and when the server stops. One server holds the file: a second one on it does
-not start. To start again from a new world, stop the server and delete the file. The world saved wins over `--width`, `--height`, `--length`, `--generator` and `--seed`.
+not start. To start again from a new world, stop the server and delete the file. The world saved wins over
+`--width`, `--height`, `--length`, `--generator` and `--seed`.
 
 A new world is flat by default. `--generator classic` makes one with hills, caves, ore, water, lava, beaches, flowers and
 trees by the generator of ClassiCube, written in C: the first run builds it, so it needs a C compiler. `--seed N`
@@ -53,8 +54,8 @@ hand is in [ROADMAP.md](ROADMAP.md)).
 
 ## References
 
-The code in this repository is written from the protocol, not from these projects. Their licences were read in
-December 2026 in the default branch of each repository.
+But for the terrain generator, the code in this repository is written from the protocol, not from these projects.
+Their licences were read in December 2026 in the default branch of each repository.
 
 | Reference | Used for | Licence |
 | --- | --- | --- |

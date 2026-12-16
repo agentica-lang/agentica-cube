@@ -278,9 +278,9 @@ main.agc, tests/            may import everything
 
 Code rules:
 
-- Load the `agentica-programming` and `agentica-code-guidelines` skills
-  ([agentica/.agents/skills](https://github.com/agentica-lang/agentica/tree/main/.agents/skills)) before writing
-  `.agc`. Search with `rg`, not `grep`. Lines are at most 119 characters; `agentica fmt --check` passes; `blank_line_after_end` is on.
+- Load the `agentica-programming` and `agentica-code-guidelines` skills before writing `.agc`
+  ([agentica/.agents/skills](https://github.com/agentica-lang/agentica/tree/master/.agents/skills)). Search with `rg`,
+  not `grep`. Lines are at most 119 characters; `agentica fmt --check` passes; `blank_line_after_end` is on.
 - Comments are minimal: self-explaining code, a comment only for an algorithm not clear at first sight. A doc `##` only
   on public names that need one.
 - Failures are `Result`; halting forms (`!`) only for a bug. Values from the wire are `Int` until checked; sized types

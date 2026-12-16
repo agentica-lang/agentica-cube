@@ -2,6 +2,9 @@
 
 CLASSIC_VERSION = 7
 
+## The bytes of a teleport (0x08): every one has this size.
+TELEPORT_SIZE = 10
+
 struct Identification
   version: Int
   name: String

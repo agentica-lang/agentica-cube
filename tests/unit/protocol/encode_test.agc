@@ -14,6 +14,13 @@ def halts_on_a_chunk_of_1025_bytes() -> Test.Case
   end
 end
 
+def a_teleport_has_its_fixed_size() -> Test.Case
+  Test.test("a teleport has its fixed size") do
+    teleport = Protocol.Teleport(id: 0, x: -32_768, y: 32_767, z: 0, yaw: 255, pitch: 0)
+    Test.eq(Protocol.encode_server(Protocol.ServerPacket.Teleported(teleport)).length, Protocol.TELEPORT_SIZE)
+  end
+end
+
 def main() -> Void
-  Test.run(server_cases().map(&encodes) + [halts_on_a_chunk_of_1025_bytes()])
+  Test.run(server_cases().map(&encodes) + [halts_on_a_chunk_of_1025_bytes(), a_teleport_has_its_fixed_size()])
 end

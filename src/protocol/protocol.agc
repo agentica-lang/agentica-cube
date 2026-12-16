@@ -8,6 +8,7 @@ import LevelStream from "level_stream"
 import Packets from "packets"
 
 export Packets.CLASSIC_VERSION
+export Packets.TELEPORT_SIZE
 export Packets.Identification
 export Packets.BlockEdit
 export Packets.ClientPose

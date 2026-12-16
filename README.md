@@ -5,7 +5,7 @@ Ruby-like language with tasks and channels that compiles to bytecode.
 
 Status: the project skeleton, the CI, the codec of the Classic wire format and the first six phases are implemented:
 the server accepts connections, exchanges the identification, sends a flat level, where the client stands and stays
-connected, follows the client's position, and several players see each other move and build in the same level.
+connected, follows the client's position, and several players see each other move and build in the same level, and talk.
 The plan is in [ROADMAP.md](ROADMAP.md), the rules in [AGENTS.md](AGENTS.md). Everything below that says "will"
 describes the goal, not the code.
 

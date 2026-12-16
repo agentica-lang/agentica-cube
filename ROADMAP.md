@@ -1,7 +1,8 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order: phases 1 to 6 are done, 7 is
-under way (the shutdown message is left) and 8 is under way. What the project is: [README.md](README.md). How to run it, its conventions and its files:
+under way (the shutdown message is left) and 8 is under way. What the project is: [README.md](README.md). How to run
+it, its conventions and its files:
 [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested, and adds to the code only what it needs. No dates and no
@@ -188,25 +189,28 @@ Goal: what players build survives a restart.
 
 - Decided (owner): SQLite through `agentica-db`, behind an interchangeable `Store`, because a RocksDB package is being
   written elsewhere; no engine option now. Done: `Store` is a struct of functions in `world` that speaks only of the
-  level (`load`, `create`, `save` of rows by number, `close`; a save is all or nothing); `src/storage/sqlite.agc` is
-  its adapter and the only importer of `pkg/db`. The file has `world` (the size) and `level_rows` (row number, blocks),
-  `PRAGMA user_version` is the schema version, and the journal mode is `delete`, so the world is the one file.
+  level (`load`, `create`, `save` of rows by number, `close`; `create` and `save` are all or nothing);
+  `src/storage/sqlite.agc` is its adapter and the only importer of `pkg/db`. The file has `world` (the size) and
+  `level_rows` (row number, blocks); `PRAGMA application_id` says it is ours and `user_version` is the schema version;
+  the journal mode is `delete`, so the world is the one file.
 - Done: the room keeps the numbers of the rows that changed since the last hand-over; the saver task (`app/saver.agc`)
-  asks for them with the immutable level every `--save-ms` (5 s) and saves them, so no write of a disk runs in the room.
-  Rows whose save failed stay in the saver and go with the next ones. At start the file's level wins over `--width`,
-  `--height` and `--length`; a file that is not a world, has another schema version, or lacks rows or has a row of
-  another width stops the start and is never written (the header is read before SQLite opens the file). `Net.stop`
-  (SIGTERM, Ctrl-C): dock stops, the saver saves the last rows, the room ends, the store closes.
+  asks for them with the immutable level every `--save-ms` (5 s) and saves them, so no write of a disk runs in the
+  room. Rows whose save failed stay in the saver and go with the next ones. At start the file's level wins over
+  `--width`, `--height` and `--length`; a file that is not ours, has another schema version, lacks rows, has a row of
+  another width or a block id above 49 stops the start and is never written (the header is read before SQLite opens
+  a file; one with a journal that a crash left is opened first, so that SQLite rolls it back, and checked after).
+  `Net.stop` (SIGTERM, Ctrl-C): dock stops, the saver saves the last rows once, the room ends, the store closes. A last
+  save that fails is an error that says how many rows were lost: `main` logs it and exits 1.
   `--world FILE` (`world.db`; `:memory:` keeps nothing). The memory store of the tests is in `tests/support`.
+- The file is locked by the store until it closes: a second server on it, or a file that cannot be written, stops the
+  start with a message, so no two servers overwrite each other's rows.
 - Leaves out: the disconnect message of every client at shutdown (next PR), tables for players, several worlds,
-  backups, other formats. No protection against two servers on one file: each saves its own changes and the last write
-  of a row wins, SQLite keeps the file whole.
+  backups, other formats, the file deleted while the server runs (the saves go on to the unlinked file).
 - Automated: one set of contract tests (`tests/support/store_contract.agc`) run by the memory and the SQLite store, the
-  files that are refused, a restart that serves the edited block, an autosave while running, a failing store that
-  leaves the server running and saves the rows when it works again.
+  files that are refused (a hot journal included), a second store on the file, a restart that serves the edited block,
+  an autosave while running, a failing store that leaves the server running and saves the rows when it works again,
+  a stop that cannot save and says so, the store closed once.
 - Manual (done): place a block, SIGTERM, start, join: the block is there; `kill -9` after a save keeps it.
-- Needs: `libsqlite3.so.0` on the machine (CI runner included); the native driver is built with a C compiler when there
-  is one, and the FFI driver of the package runs without.
 
 ## Phase 8: concurrency benchmarks
 

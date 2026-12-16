@@ -3,7 +3,7 @@ import {split_server_frames} from "../../support/wire"
 import {hex, padded_text} from "../../support/hex"
 
 def test_a_join_is_the_level_then_the_own_spawn() -> Result[Void]
-  packets = try App.join_packets(App.flat_level(4, 10, 6), "Steve")
+  packets = App.join_packets(App.flat_level(4, 10, 6), "Steve")
   frames = try split_server_frames(packets)
   ids = frames.map { |frame| frame[0] }
   try Test.eq(ids, [2, 3, 4, 7])

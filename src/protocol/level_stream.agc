@@ -5,10 +5,11 @@ import {CHUNK_SIZE} from "encode"
 import {LevelChunk} from "packets"
 
 ## The chunks that carry the blocks. The gzip goes through Lazy because the one-shot form refuses over 1 MiB.
-def level_chunks(blocks: Bytes) -> Result[List[LevelChunk]]
+## Gzip of bytes in memory fails only through a bug, so it halts.
+def level_chunks(blocks: Bytes) -> List[LevelChunk]
   payload = Binary.write_u32_be(blocks.length.to_uint32!) + blocks
-  compressed = Bytes.concat(try [payload].lazy.gzip().to_a)
-  ok(cut(compressed))
+  compressed = Bytes.concat([payload].lazy.gzip().to_a.unwrap!)
+  cut(compressed)
 end
 
 ## The data in chunks of at most 1,024 bytes, with the percent sent so far; the last one says 100.

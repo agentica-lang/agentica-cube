@@ -37,7 +37,7 @@ def session(conn: Dock.Conn, config: Config, level: App.Level) -> Result[Void]
   )
 
   hello = Protocol.encode_server(Protocol.ServerPacket.Hello(info))
-  joined = try App.join_packets(level, name)
+  joined = App.join_packets(level, name)
   sent = Dock.send(conn, hello + joined)
   return error("connection closed", kind: "net.closed") if not sent.ok?
 

@@ -9,11 +9,11 @@ SELF_ID = 255
 def flat_level(width: Int, height: Int, length: Int) -> World.Level = World.generate(width, height, length)
 
 ## The packets 0x02, 0x03 repeated, 0x04 and then 0x07 with id 255 at the spawn point.
-def join_packets(level: World.Level, name: String) -> Result[Bytes]
-  chunks = try Protocol.level_chunks(World.blocks(level))
+def join_packets(level: World.Level, name: String) -> Bytes
+  chunks = Protocol.level_chunks(World.blocks(level))
   size = Protocol.Dimensions(x: level.width, y: level.height, z: level.length)
   packets = [Protocol.ServerPacket.LevelStart] + chunks.map { |chunk| Protocol.ServerPacket.Chunk(chunk) }
-  ok(Bytes.concat((packets + [Protocol.ServerPacket.LevelEnd(size), spawn_packet(level, name)]).map(&encode)))
+  Bytes.concat((packets + [Protocol.ServerPacket.LevelEnd(size), spawn_packet(level, name)]).map(&encode))
 end
 
 private

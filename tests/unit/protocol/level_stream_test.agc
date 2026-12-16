@@ -29,7 +29,7 @@ end
 
 def test_the_blocks_come_back_after_a_four_byte_count() -> Result[Void]
   blocks = hex("01 02 03 04" * 300)
-  chunks = try LevelStream.level_chunks(blocks)
+  chunks = LevelStream.level_chunks(blocks)
   frames = chunks.map { |chunk| Protocol.encode_server(Protocol.ServerPacket.Chunk(chunk)) }
   try Test.assert(frames.all? { |frame| frame.length == 1_028 }, "every chunk packet is 1028 bytes")
   stream = try level_stream(frames)
@@ -39,7 +39,7 @@ end
 
 def test_a_level_of_over_one_mebibyte_goes_through() -> Result[Void]
   blocks = (String.from_code(2) * 2_000_000).bytes
-  chunks = try LevelStream.level_chunks(blocks)
+  chunks = LevelStream.level_chunks(blocks)
   try Test.assert(percents(chunks) == percents(chunks).sort(), "the percent never decreases")
   try Test.eq(chunks[chunks.length - 1].percent, 100)
   stream = try level_stream(chunks.map { |chunk| Protocol.encode_server(Protocol.ServerPacket.Chunk(chunk)) })

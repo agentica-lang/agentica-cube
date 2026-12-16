@@ -59,11 +59,13 @@ def test_a_ping_arrives_while_the_client_is_silent() -> Result[Void]
   Net.stop(server)
 end
 
-def test_poses_edits_and_chat_keep_the_client_connected() -> Result[Void]
-  server = start(["--ping-ms", "20"] + small_level())
+def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
+  server = start(small_level())
   together = connect(server)
   try send(together, steve() + pose() + edit() + chat())
   try read_join(together)
+  try send(together, steve())
+  try Test.eq(read_until_closed(together), ok(kick("unexpected identification")))
   apart = connect(server)
   try send(apart, steve())
   try read_join(apart)
@@ -71,8 +73,8 @@ def test_poses_edits_and_chat_keep_the_client_connected() -> Result[Void]
     try send(apart, Bytes.from_list([byte]).unwrap!)
   end
 
-  try Test.eq(read_frame(together), ok(hex("01")))
-  try Test.eq(read_frame(apart), ok(hex("01")))
+  try send(apart, steve())
+  try Test.eq(read_until_closed(apart), ok(kick("unexpected identification")))
   Net.stop(server)
 end
 
@@ -86,12 +88,12 @@ def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Resul
 end
 
 def test_a_packet_cut_after_the_identification_is_completed_by_the_next_write() -> Result[Void]
-  server = start(["--ping-ms", "20"] + small_level())
+  server = start(small_level())
   client = connect(server)
   try send(client, steve() + hex("08"))
   try read_join(client)
-  try send(client, hex("ff 00 50 00 d3 00 70 00 00"))
-  try Test.eq(read_frame(client), ok(hex("01")))
+  try send(client, hex("ff 00 50 00 d3 00 70 00 00") + steve())
+  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
   Net.stop(server)
 end
 
@@ -119,7 +121,7 @@ end
 def test_an_idle_client_is_closed() -> Result[Void] = with_log do |events| idles(events) end
 
 def idles(events: Channel[String]) -> Result[Void]
-  server = start(["--handshake-ms", "50", "--idle-ms", "100"] + small_level())
+  server = start(["--idle-ms", "300"] + small_level())
   client = connect(server)
   try send(client, steve())
   try read_join(client)

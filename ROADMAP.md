@@ -1,12 +1,25 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context and phase 1 (the server and the handshake). The codec of all the phases,
-every packet of the table below, landed whole in the first pull request. What the project is:
-[README.md](README.md). How it is built and the rules for agents: [AGENTS.md](AGENTS.md).
+CI, the codec of the `protocol` context (every packet of the table below, whole) and phase 1. What the project is:
+[README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
-Each phase ends with something that runs and is tested. A phase adds to the code only what it needs; the tree in
-AGENTS.md is the target, not a list of files to create at once. No dates and no estimates.
+Each phase ends with something that runs and is tested. A phase adds to the code only what it needs. No dates and no
+estimates. The design that spans phases is kept in the phase that builds it.
+
+Planned layout of what later phases add (the files that exist are in AGENTS.md):
+
+```text
+src/world/    world.agc (facade), block.agc (ids 0 to 49, which may be created), level.agc (dimensions, rows of
+              blocks; get, set, flat bytes, version), flat.agc (generator, spawn), store.agc (the Store port)
+src/players/  roster.agc (ids 0 to 126), pose.agc (position, bounds, "did it change"), chat.agc (cleaning, lines of 64)
+src/protocol/ fixed.agc (fixed-point shorts, angle bytes), movement.agc (smallest packet for a pose change),
+              level_stream.agc (length prefix, gzip, chunks of 1024)
+src/app/      room.agc (the room actor), saver.agc (saves snapshots when the level changed)
+src/net/      bucket.agc (token bucket, pure, takes the clock: packet, edit and chat rates)
+src/storage/  storage.agc (facade), memory.agc (tests, and running without saving), file.agc (format, atomic write)
+bench/        the benchmark program and its clients
+```
 
 ## Wire facts
 
@@ -70,13 +83,14 @@ Where the sources disagree:
   The server keeps the byte it receives and never converts, so the difference does not matter.
 - Last chunk: the wiki.vg rendering says to strip trailing zeros; the length field is exact, and ClassiCube uses it.
 
-## Phase 1: TCP connection and handshake
+## Phase 1: TCP connection and handshake (done, the ClassiCube check is still to do)
 
 Goal: ClassiCube connects, the two identification packets are exchanged, and the server ends the session with a
 readable reason.
 
 - Includes: the project skeleton (manifest, Makefile with `check`, `fmt-check`, `test`, `coupling`); the listener on a
-  configurable address (default `127.0.0.1:25565`, port 0 for tests); one task per connection; the incremental frame
+  configurable address (default `127.0.0.1:25565`, port 0 for tests), which is `dock` (one task per connection; no
+  listener of our own); the incremental frame
   reader (a packet may arrive in pieces or several at once); decoding of 0x00; encoding of 0x00, 0x0e, 0x01; the
   checks of the version, of the name and of the handshake deadline; the connection limit.
 - Leaves out: the level, other packets, players, chat.
@@ -84,8 +98,8 @@ readable reason.
 - Automated: a TCP client on port 0 sends the 131-byte vector and gets the 131-byte reply with padded name and MOTD,
   then a disconnect; the same bytes sent one at a time give the same reply; a wrong version, an unknown id and an
   invalid name each get 0x0e with a reason; a silent connection is closed at the deadline (set to milliseconds in the
-  test); the connection over the limit is closed (dock gives no reason); the listener and
-  every task are gone after `stop`.
+  test); the connection over the limit is closed (dock gives no reason); the listener and every task are gone after
+  `stop`.
 - Manual: ClassiCube, Direct Connect, `127.0.0.1:25565`, any name, empty mppass, shows the server's reason text.
 - Risks: the last identification byte is 0x42 from ClassiCube and unused otherwise: it must be ignored, not
   rejected. Only version 7 is accepted (ClassiCube's own comment says version 5 sends 130 bytes).
@@ -94,6 +108,13 @@ readable reason.
 - Done: the name rule is `[A-Za-z0-9_]{1,16}` (uniqueness comes with the roster, phase 3). The defaults are a
   handshake deadline of 10 seconds, 200 connections in total (no limit per address); the name is `minecraft-classic`.
   The reason sent after a valid identification is "no world yet". The manual check with ClassiCube is not done.
+- Design: dock owns the listener, the sockets (closed once when the handler ends) and the live connections
+  (`max_connections`, `Dock.stats`); the handler and its helper task use a socket only through `Dock.recv`, `Dock.send`
+  and `Dock.close`. A client's rate buckets belong to its connection task.
+- Rules that hold from here: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an
+  unknown id cannot be skipped and ends the connection; the pending buffer never exceeds one read plus one packet; the
+  handshake has a deadline for the whole identification, then an idle limit; the version must be 7, the name must pass
+  the rule, the key is ignored and never logged; players at most 127 (ids 0 to 126).
 
 ## Phase 2: generate and send a flat world
 
@@ -113,6 +134,11 @@ Goal: the client loads a flat level and stands on it.
   connected for a minute without moving.
 - Risks: one-shot `Zlib.gzip` refuses input over 1 MiB and the level is 4 MiB, so the stream goes through the
   `Lazy` gzip (checked). Compression happens once per join: a join storm repeats it.
+- Design: `Bytes` is immutable, so one set in a flat 4 MiB array copies 4 MiB. The level is rows of one `(y, z)` pair
+  (256 bytes) in a `Map[Int, Bytes]`: 100,000 sets took about 0.27 s and joining the rows into wire order about 9 ms.
+  A native mutable buffer was faster per set but needs a copy to snapshot and makes readers race the writer; it stays
+  an experiment for phase 8. The level is an immutable value, so a snapshot costs nothing and nobody changes it under
+  a reader.
 - Open: default dimensions and layer depths; whether to cache the compressed level per level version.
 
 ## Phase 3: player movement
@@ -122,6 +148,12 @@ Goal: the server follows one player's position.
 - Includes: the `players` context (ids, names, pose); the room actor, the one owner of the roster and the level;
   validation of 0x08 (the id field is ignored, the connection's own id is used); a teleport back (0x08 to the
   player) when a pose is outside the allowed bounds; a limit on position packets per second.
+- Design: the room actor owns the level and the roster. Why both: a join must read the level and register for later
+  changes in one step, and one mailbox gives that order for free; two actors would need a protocol between them.
+  Others reach them by messages; `snapshot` returns a value. A connection casts its pose into the room and goes on; a
+  full room mailbox drops the move (poses are soft state), never blocks the reader. The room does O(1) work per move.
+  Rates: a token bucket per client (owned by the connection task, the clock passed in) for packets, edits and chat;
+  over the limit is a warning once, then a disconnect.
 - Leaves out: showing the player to anyone else.
 - Packets: 0x08 from the client; 0x08 teleport to the client.
 - Automated: through the in-process room handle, valid poses are stored and read back; a pose far outside the level
@@ -136,9 +168,10 @@ Goal: the server follows one player's position.
 
 Goal: the client edits the level and the server has the last word.
 
-- Includes: 0x05 handling in the room: bounds, mode, block id (1 to 49 to create; destroy always makes air; the
-  block field is ignored for destroy); the server answers the sender with 0x06 holding the real block, which also
-  reverts a refused edit on the client; a limit on edits per second.
+- Includes: 0x05 handling in the room: bounds, mode (0 or 1), block id (1 to 49 to create; destroy always makes air;
+  the block field is ignored for destroy; layer y=0 cannot be broken); the server answers the sender with 0x06 holding
+  the real block, which also reverts a refused edit on the client; a limit on edits per second. A refused edit is
+  answered with the real block, a refused pose with a teleport.
 - Leaves out: telling other players.
 - Packets: 0x05 from the client; 0x06 to the sender.
 - Automated: a place is confirmed by 0x06; a second connection joining later receives it in its level; out of range,
@@ -146,8 +179,7 @@ Goal: the client edits the level and the server has the last word.
   `World.set_block` cases with fixed vectors.
 - Manual: placing and breaking work, a block placed on the bottom layer or outside the level is put back.
 - Risks: the client applies an edit before the server answers, so a refusal must always be answered.
-- Open: which ids a client may create (all of 1 to 49, or the ones in its inventory); whether the lowest layer can be
-  broken.
+- Done: the owner decided that blocks 1 to 49 may be created and that layer y=0 cannot be broken.
 
 ## Phase 5: multiplayer and broadcast
 
@@ -155,21 +187,34 @@ Goal: several players see each other and the same level.
 
 - Includes: join as one room call that registers the player's outbox and returns the level snapshot, the roster and
   the id; spawn (0x07) and despawn (0x0c) broadcasts; block changes (0x06) to everyone; movement as the smallest
-  packet that fits (0x09, 0x0a, 0x0b or absolute 0x08), collected per tick; the bounded outbox and the writer task;
-  removal of a slow or closed client; ids 0 to 126 and the player limit.
+  packet that fits (0x09, 0x0a, 0x0b or absolute 0x08), collected per tick; removal of a slow or closed client; ids 0
+  to 126 and the player limit. The outbox, the writer and the socket are `dock`'s (`Dock.send`): the room keeps the
+  `Dock.Conn` of each player and writes no outbox of our own.
+- Design: the room encodes a broadcast once and sends the same bytes to everyone; at each tick it builds one packet
+  batch per recipient. Join: one room call registers the connection and returns the snapshot, the roster and the id;
+  the connection sends the level from the snapshot (compression and writes run in its own task, off the room), then
+  the spawn packets; what queued meanwhile follows, in order, so no update is lost or repeated.
+- Slow client: dock's outbox has one cap in bytes (`max_outbox_bytes`, 8 MB by default), counted per connection, not
+  per message. A client that does not read is dropped (its socket closed) once more than the cap waits, and a write
+  that takes 5 seconds closes the socket; memory per client is bounded by the cap. `Dock.send` never waits. The room
+  sees the drop as a failed `send` or in `on_close`, and removes the player (despawn to the rest). A crash of the room
+  fails the server: a restart would leave connections that believe they are in a room that is gone. Rejected: a
+  supervisor that restarts the room.
 - Leaves out: chat.
 - Packets: 0x07, 0x0c, 0x06, 0x08, 0x09, 0x0a, 0x0b.
-- Automated: two clients see each other spawn, move and leave, also on an abrupt close; a block changed by A reaches
-  B once; B joins while A edits without pause, then applies the updates it receives to its level and ends equal to
-  the room's snapshot (the consistent join test); a client that never reads, with a tiny outbox set by option, is
-  removed and the others see no delay; 20 clients join and move at once with no packet lost or repeated.
+- Automated: two clients see each other spawn, move and leave, also on an abrupt close; a block changed by A reaches B
+  once; B joins while A edits without pause, then applies the updates it receives to its level and ends equal to the
+  room's snapshot (the consistent join test); a client that never reads, with a tiny `max_outbox_bytes` set by option,
+  is removed and the others see no delay; 20 clients join and move at once with no packet lost or repeated.
 - Manual: two ClassiCube windows with two names see each other walk and build.
 - Risks: a delta packet needs the pose the recipients already have, so the baseline is kept per mover; a reused id
   must not let a despawn arrive after the next spawn; a joining client's outbox fills while it still downloads the
   level, so on a slow link the slow-client rule could remove it before it plays.
-- Open: how a joining client is kept through the download (a larger limit until the level is sent, or only block
-  changes queued and poses sent fresh at the end); the tick period; immediate fan-out against collecting per tick
-  (phase 8 compares them); what a full outbox does exactly (proposal: remove the player and close).
+- Open: how a joining client is kept through the download (the owner decided on a larger outbox limit while it
+  downloads the level; dock has one cap per server, so this may need the level sent before the connection is handed to
+  the room); the tick period; immediate fan-out against collecting per tick (phase 8 compares them).
+- Done: a full outbox removes the client.
+- Required here: the consistent-join test and the slow-client test.
 
 ## Phase 6: chat
 
@@ -185,7 +230,8 @@ Goal: players talk to each other.
 - Manual: messages show with names; join and leave notices are yellow; a message starting with `/` is treated as
   text.
 - Risks: `&` colour codes in client text.
-- Open: allow, strip or escape `&` codes from clients; the line format.
+- Open: the line format.
+- Done: `&` colour codes are stripped from client chat. Text is printable ASCII only.
 
 ## Phase 7: world persistence
 
@@ -194,6 +240,11 @@ Goal: the level survives a restart.
 - Includes: the `Store` port with the memory and file adapters; the file format (header, then the blocks, gzip);
   loading at start (refusing a corrupt file, never overwriting it); autosave when the level changed; save on
   shutdown after the room stopped; atomic replace; the signal handling in `main`.
+- Design: the saver task owns the file and takes the immutable snapshot, so a 4 MiB write never runs in the room.
+  Saving writes a temporary file, syncs it and renames it over the old one with `Path.replace`, so a crash leaves the
+  old file or the new one. Shutdown (a signal from `System.subscribe`): `Dock.stop` stops accepting and closes the
+  sockets of the helpers, which ends them; the room sends a disconnect packet to every client and `Actor.stop` lets it
+  finish its inbox; the saver saves the last snapshot; the process exits. The same path runs in tests through `stop`.
 - Leaves out: several worlds, backups, import of other formats.
 - Automated: the level round trip through both adapters; a server stopped and started again over the same folder
   serves an edited block; a store that fails leaves the previous file intact and the server running; a corrupt file
@@ -211,7 +262,8 @@ Goal: measure what the design claims, and report it with the machine and the Age
   default; metrics: latency from send to receive at another client (median, p99), room inbox depth, memory,
   CPU. Both fan-out designs of phase 5, and the position store inside the room against a shared `ATS` table.
 - Leaves out: targets promised in advance; comparison with other servers.
-- Automated: `make bench-smoke` (10 clients, no numbers asserted) runs in `make test`; `make bench` prints a table.
+- Automated: `make bench-smoke` (10 clients, no numbers asserted) runs in `make test`; `make bench` does not and prints
+  a table. Neither target exists yet.
 - Manual: one real ClassiCube client stays smooth beside 100 synthetic ones.
 - Risks: the generator and the server share the machine and the VM, so results are relative.
 - Open: the targets, set after the first run; whether the room has to be split (by region) if it saturates.
@@ -225,5 +277,7 @@ Not in the first version, in no order:
 - Public authentication (the mppass check, which the Minecraft Wiki describes as an MD5 of a salt and the name) and
   the heartbeat to a server list.
 - Web client support, which needs a WebSocket front for the same protocol.
+- A limit of connections per address (dock limits only the total):
+  [packages#547](https://github.com/agentica-lang/packages/issues/547).
 - Block physics, commands and operators (user type 0x64), several worlds, a configuration file, metrics, IPv6,
   other level formats.

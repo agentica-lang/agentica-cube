@@ -87,6 +87,11 @@ module Room
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Roster(reply) end
   end
 
+  ## Sends the reason, as a kick, to every player that joined, the loading ones too: dock writes it before it closes.
+  def dismiss(room: Ref, reason: String) -> Result[Bool]
+    Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Dismiss(reason, reply) end
+  end
+
   def stop(room: Ref) -> Result[Void] = Actor.stop(room, STOP_WAIT_MS)
 
   private
@@ -119,6 +124,7 @@ module Room
     Renewed(Bytes)
     Roster(Actor.Reply[Players.Roster])
     Handover(Actor.Reply[Savers.Handover])
+    Dismiss(String, Actor.Reply[Bool])
   end
 
   def handle(state: State, msg: Msg) -> Actor.Step[State]
@@ -135,6 +141,14 @@ module Room
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
       Msg.Handover(reply) -> Actor.continue(handed_over(state, reply))
+      Msg.Dismiss(reason, reply) ->
+        kick = Protocol.encode_server(Protocol.ServerPacket.Kick(reason))
+        for send in state.senders.values
+          send.call(kick)
+        end
+
+        Actor.reply(reply, true)
+        Actor.continue(state)
     end
   end
 

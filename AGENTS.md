@@ -190,7 +190,8 @@ main.agc, tests/            may import everything
   `Dock.on_close` sends the leave, so every way out frees it once, and a late or second leave finds nothing, also after
   a new connection took the same name or id. `Dock.watch` ties the server to the room task: a crash of the room ends
   the server with an error (rejected: a supervisor restart, which would leave connections in a room that is gone).
-  `Net.stop` ends dock, then the room.
+  `Net.stop` has the room send every player that joined a kick "Server stopped", then ends dock (with a grace, so that
+  the queued bytes are written), the saver, the room and the store.
 - Deliveries: which packets go to whom is `app/crowd.agc`, pure, returning deliveries; the room only sends them, each
   broadcast encoded once. The send functions ignore a failed send: dock closes a client whose outbox passes its cap
   (8 MiB, one cap for everybody, also during the download) or whose write takes 5 seconds, and `on_close` sends the

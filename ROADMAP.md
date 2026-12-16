@@ -204,7 +204,9 @@ Goal: what players build survives a restart.
   `--world FILE` (`world.db`; `:memory:` keeps nothing). The memory store of the tests is in `tests/support`.
 - The file is locked by the store until it closes: a second server on it, or a file that cannot be written, stops the
   start with a message, so no two servers overwrite each other's rows.
-- Leaves out: the disconnect message of every client at shutdown (next PR), tables for players, several worlds,
+- Done: `Net.stop` first has the room send every player that joined, a loading one too, a kick "Server stopped"; dock
+  runs with a 1 s grace, so that it writes what is queued before it closes a socket.
+- Leaves out: tables for players, several worlds,
   backups, other formats, the file deleted while the server runs (the saves go on to the unlinked file).
 - Automated: one set of contract tests (`tests/support/store_contract.agc`) run by the memory and the SQLite store, the
   files that are refused (a hot journal included), a second store on the file, a restart that serves the edited block,

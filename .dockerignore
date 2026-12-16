@@ -1,0 +1,8 @@
+.git
+.references/
+coverage/
+deps/
+_build/
+world.db
+world.db-journal
+*.world

@@ -49,6 +49,11 @@ def client_cases() -> List[ClientCase]
       bytes: hex("08 03 ff 80 80 00 7f ff 00 09"),
     ),
     ClientCase(
+      name: "pose at zero, minus one and the byte limits",
+      packet: Wire.ClientPacket.Move(Protocol.ClientPose(id: 0, x: 0, y: -1, z: 0, yaw: 255, pitch: 255)),
+      bytes: hex("08 00 00 00 ff ff 00 00 ff ff"),
+    ),
+    ClientCase(
       name: "message",
       packet: Wire.ClientPacket.Say(Wire.ClientChat(unused: 255, text: "hello")),
       bytes: hex("0d ff") + padded("68 65 6c 6c 6f", 64),

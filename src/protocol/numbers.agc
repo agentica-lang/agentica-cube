@@ -8,6 +8,19 @@ def ubyte_bytes(value: Int) -> Bytes = Binary.write_u8(value.to_uint8!)
 
 def sbyte_bytes(value: Int) -> Bytes = Binary.write_i8(value.to_int8!)
 
-def read_short(data: Bytes, offset: Int) -> Int = Binary.read_i16_be(data, offset).unwrap!.to_i
+def read_short(data: Bytes, offset: Int) -> Int
+  value = data[offset] * 256 + data[offset + 1]
+  if value < SHORT_SIGN
+    value
+  else
+    value - SHORT_RANGE
+  end
+end
 
-def read_ubyte(data: Bytes, offset: Int) -> Int = Binary.read_u8(data, offset).unwrap!.to_i
+def read_ubyte(data: Bytes, offset: Int) -> Int = data[offset]
+
+private
+
+SHORT_SIGN = 32_768
+
+SHORT_RANGE = 65_536

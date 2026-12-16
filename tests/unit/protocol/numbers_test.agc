@@ -24,3 +24,10 @@ def test_readers() -> Result[Void]
   try Test.eq(Numbers.read_ubyte(data, 0), 255)
   Test.eq(Numbers.read_ubyte(data, 2), 128)
 end
+
+def test_a_short_and_a_byte_read_back_as_written_at_the_edges() -> Result[Void]
+  shorts = [-32_768, -32_767, -256, -1, 0, 1, 255, 256, 32_766, 32_767]
+  try Test.eq(shorts.map { |value| Numbers.read_short(Numbers.short_bytes(value), 0) }, shorts)
+  bytes = [0, 1, 127, 128, 255]
+  Test.eq(bytes.map { |value| Numbers.read_ubyte(Numbers.ubyte_bytes(value), 0) }, bytes)
+end

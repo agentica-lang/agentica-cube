@@ -50,3 +50,7 @@ jobs:
       # Runs the tests once and fails under 80% line coverage of src/.
       - name: Coverage
         run: make coverage
+
+      # Few players for a second: fails when a scenario does not finish or measures nothing.
+      - name: Bench smoke
+        run: make bench-smoke

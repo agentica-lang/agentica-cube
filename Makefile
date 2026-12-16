@@ -1,9 +1,9 @@
 # Needs agentica (the version of agentica.toml) and rg (ripgrep with PCRE2) on PATH.
 AGC ?= agentica
 COVERAGE_MIN := 80
-SOURCES := main.agc src tests scripts
+SOURCES := main.agc src bench tests scripts
 
-.PHONY: install check fmt-check test coverage coupling run
+.PHONY: install check fmt-check test coverage coupling run bench bench-smoke
 
 # The packages of agentica.toml, into deps/ (ignored by git, and not part of check, fmt or coverage).
 install:
@@ -21,6 +21,14 @@ test:
 # The server on 127.0.0.1:25565; options after OPTS, such as OPTS="--port 0".
 run:
 	$(AGC) main.agc $(OPTS)
+
+# The benchmark of the server: a table of numbers, which no test checks; options after OPTS, such as OPTS="--runs 1".
+bench:
+	$(AGC) bench/bench.agc $(OPTS)
+
+# Few players for a second: fails when a scenario does not finish or measures nothing.
+bench-smoke:
+	$(AGC) bench/bench.agc --smoke --runs 1
 
 # A test run that fails, or a report that is missing or empty, fails the target; src/ files that no test loads count as
 # uncovered (scripts/coverage_gate.agc).
@@ -43,6 +51,7 @@ coupling:
 	$(call forbid,config imports a file that is not std,src/config.agc,^(?:import .*|\}) from "(?!std/))
 	$(call forbid,app imports more than protocol and world and players,src/app/**,^(?:import .*|\}) from "\.\./(?!(protocol|world|players)/))
 	$(call forbid,net imports more than app and protocol and config,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/|config"))
+	$(call forbid,bench imports more than std and itself and the protocol facade and tests/support,bench/**,^(?:import .*|\}) from "(?!std/|[a-z_]+"|\.\./src/protocol/protocol"|\.\./tests/support/))
 	$(call forbid,storage imports more than world,src/storage/**,^(?:import .*|\}) from "\.\./(?!world/))
 	$(call forbid,a name of I/O in a pure folder,src/protocol/** src/world/** src/players/**,\b(TCP|File|Dir|Path|Actor|Channel|Task|ATS|Random)\.|Time\.now)
 	$(call forbid,dock outside net,src/** !src/net/**,^(?:import .*|\}) from "pkg/dock/)

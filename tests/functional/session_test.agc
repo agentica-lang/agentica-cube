@@ -1,7 +1,7 @@
 import Net from "../../src/net/net"
 import {
-  connect, identify_as, ends_with, read_arrival, read_frame, read_join, read_until_closed, send, start, tasks_back_to?,
-  wait_for_log, with_log,
+  closes_with, connect, identify_as, read_arrival, read_frame, read_join, read_until_closed, send, start,
+  tasks_back_to?, wait_for_log, with_log,
 } from "../support/client"
 import {level_stream} from "../support/wire"
 import {hex, notice, padded, padded_text} from "../support/hex"
@@ -67,7 +67,7 @@ def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
   try send(together, steve() + pose() + edit() + chat())
   try read_join(together)
   try send(together, steve())
-  try ends_with(read_until_closed(together), kick("unexpected identification"))
+  try closes_with(together, kick("unexpected identification"))
   apart = connect(server)
   try send(apart, identify_as("Alex"))
   try read_join(apart)
@@ -76,7 +76,7 @@ def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
   end
 
   try send(apart, steve())
-  try ends_with(read_until_closed(apart), kick("unexpected identification"))
+  try closes_with(apart, kick("unexpected identification"))
   Net.stop(server)
 end
 
@@ -85,7 +85,7 @@ def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Resul
   client = connect(server)
   try send(client, steve() + steve())
   try read_join(client)
-  try ends_with(read_until_closed(client), kick("unexpected identification"))
+  try closes_with(client, kick("unexpected identification"))
   Net.stop(server)
 end
 

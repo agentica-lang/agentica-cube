@@ -1,6 +1,7 @@
 import Net from "../../src/net/net"
 import {
-  connect, identify_as, read_frame, read_join, read_until_closed, send, start, tasks_back_to?, wait_for_log, with_log,
+  connect, identify_as, ends_with, read_arrival, read_frame, read_join, read_until_closed, said, send, start,
+  tasks_back_to?, wait_for_log, with_log,
 } from "../support/client"
 import {level_stream} from "../support/wire"
 import {hex, padded, padded_text} from "../support/hex"
@@ -54,7 +55,7 @@ def test_a_ping_arrives_while_the_client_is_silent() -> Result[Void]
   server = start(["--ping-ms", "20"] + small_level())
   client = connect(server)
   try send(client, steve())
-  try read_join(client)
+  try read_arrival(client)
   try Test.eq(read_frame(client), ok(hex("01")))
   try Test.eq(read_frame(client), ok(hex("01")))
   Net.stop(server)
@@ -66,7 +67,7 @@ def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
   try send(together, steve() + pose() + edit() + chat())
   try read_join(together)
   try send(together, steve())
-  try Test.eq(read_until_closed(together), ok(kick("unexpected identification")))
+  try ends_with(read_until_closed(together), kick("unexpected identification"))
   apart = connect(server)
   try send(apart, identify_as("Alex"))
   try read_join(apart)
@@ -75,7 +76,7 @@ def test_poses_edits_and_chat_keep_the_stream_in_step() -> Result[Void]
   end
 
   try send(apart, steve())
-  try Test.eq(read_until_closed(apart), ok(kick("unexpected identification")))
+  try ends_with(read_until_closed(apart), kick("unexpected identification"))
   Net.stop(server)
 end
 
@@ -84,7 +85,7 @@ def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Resul
   client = connect(server)
   try send(client, steve() + steve())
   try read_join(client)
-  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
+  try ends_with(read_until_closed(client), kick("unexpected identification"))
   Net.stop(server)
 end
 
@@ -94,7 +95,7 @@ def test_a_packet_cut_after_the_identification_is_completed_by_the_next_write() 
   try send(client, steve() + hex("08"))
   try read_join(client)
   try send(client, hex("ff 00 50 00 d3 00 70 00 00") + steve())
-  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
+  try ends_with(read_until_closed(client), kick("unexpected identification"))
   Net.stop(server)
 end
 
@@ -112,7 +113,7 @@ def refused(events: Channel[String]) -> Result[Void]
     try send(client, steve())
     try read_join(client)
     try send(client, pose() + bad.bytes)
-    try Test.eq(read_until_closed(client), ok(kick(bad.reason)))
+    try ends_with(read_until_closed(client), kick(bad.reason))
     try wait_for_log(events, "refused")
     try wait_for_log(events, "left")
   end
@@ -127,7 +128,7 @@ def idles(events: Channel[String]) -> Result[Void]
   client = connect(server)
   try send(client, steve())
   try read_join(client)
-  try Test.eq(read_until_closed(client), ok("".bytes))
+  try Test.eq(read_until_closed(client), ok(said("ff", "Steve joined")))
   try wait_for_log(events, "connection lost")
   Net.stop(server)
 end
@@ -153,7 +154,7 @@ def test_stop_ends_the_sessions_and_their_pings() -> Result[Void]
   server = start(["--ping-ms", "25000"] + small_level())
   client = connect(server)
   try send(client, steve())
-  try read_join(client)
+  try read_arrival(client)
   try Net.stop(server)
   try Test.eq(read_until_closed(client), ok("".bytes))
   Test.assert(tasks_back_to?(before), "no task is left")

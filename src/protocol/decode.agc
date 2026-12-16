@@ -4,13 +4,9 @@ import Numbers from "numbers"
 import Packets from "packets"
 import Text from "text"
 
-def decode_client(frame: Bytes) -> Result[Packets.ClientPacket]
-  case frame[0]
-    0 -> identification(frame)
-    5 -> ok(Packets.ClientPacket.Edit(decode_edit(frame)))
-    8 -> ok(Packets.ClientPacket.Move(decode_pose(frame)))
-    _ -> chat(frame)
-  end
+def decode_identification(frame: Bytes) -> Result[Packets.Identification]
+  name = try Text.unpack_text(frame.slice(2, 64))
+  ok(Packets.Identification(version: Numbers.read_ubyte(frame, 1), name: name))
 end
 
 def decode_edit(frame: Bytes) -> Packets.BlockEdit
@@ -34,15 +30,5 @@ def decode_pose(frame: Bytes) -> Packets.ClientPose
   )
 end
 
-private
-
-def identification(frame: Bytes) -> Result[Packets.ClientPacket]
-  name = try Text.unpack_text(frame.slice(2, 64))
-  version = Numbers.read_ubyte(frame, 1)
-  ok(Packets.ClientPacket.Identify(Packets.Identification(version: version, name: name)))
-end
-
-def chat(frame: Bytes) -> Result[Packets.ClientPacket]
-  text = try Text.unpack_text(frame.slice(2, 64))
-  ok(Packets.ClientPacket.Say(Packets.ClientChat(unused: Numbers.read_ubyte(frame, 1), text: text)))
-end
+## The text of a message; the unused byte is ignored.
+def decode_chat(frame: Bytes) -> String = Text.chat_text(frame.slice(2, 64))

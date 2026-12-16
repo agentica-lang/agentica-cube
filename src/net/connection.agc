@@ -105,7 +105,7 @@ def ping(conn: Dock.Conn, period_ms: Int) -> Void
   end
 end
 
-# Every frame costs a token. Only 0x05 and 0x08 have an effect for now; the others keep the stream in step.
+# Every frame costs a token. Only 0x05, 0x08 and 0x0d have an effect; the others keep the stream in step.
 def read_session(play: Play, opened: Protocol.Frames) -> Result[Void]
   clock = play.shared.clock
   reader = opened.reader
@@ -137,6 +137,9 @@ def handle(play: Play, packet: Bytes, last: App.Pose) -> Result[App.Pose]
     5 ->
       try edit(play, Protocol.decode_edit(packet))
       ok(last)
+    13 ->
+      try say(play, Protocol.decode_chat(packet))
+      ok(last)
     8 -> move(play, pose_of(Protocol.decode_pose(packet)), last)
     _ -> ok(last)
   end
@@ -148,6 +151,9 @@ def edit(play: Play, wire: Protocol.BlockEdit) -> Result[Void]
   request = App.Edit(x: wire.x, y: wire.y, z: wire.z, mode: wire.mode, block: wire.block)
   or_busy(App.Room.edit(play.shared.room, play.conn.id, request))
 end
+
+# Like an edit, a message is never dropped silently: a room that does not take it in time is busy.
+def say(play: Play, text: String) -> Result[Void] = or_busy(App.Room.say(play.shared.room, play.conn.id, text))
 
 def pose_of(wire: Protocol.ClientPose) -> App.Pose
   App.Pose(x: wire.x, y: wire.y, z: wire.z, yaw: wire.yaw, pitch: wire.pitch)
@@ -190,17 +196,15 @@ end
 
 def read_identification(conn: Dock.Conn) -> Result[Opened]
   frames = try read_first_frames(conn)
-  packet = try Protocol.decode_client(frames.packets[0])
-  case packet
-    Protocol.ClientPacket.Identify(identification) ->
-      ok(
-        Opened(
-          identification: identification,
-          frames: Protocol.Frames(packets: frames.packets.drop(1), reader: frames.reader),
-        ),
-      )
-    _ -> error("identification expected first")
-  end
+  return error("identification expected first") if frames.packets[0][0] != 0
+
+  identification = try Protocol.decode_identification(frames.packets[0])
+  ok(
+    Opened(
+      identification: identification,
+      frames: Protocol.Frames(packets: frames.packets.drop(1), reader: frames.reader),
+    ),
+  )
 end
 
 def read_first_frames(conn: Dock.Conn) -> Result[Protocol.Frames]

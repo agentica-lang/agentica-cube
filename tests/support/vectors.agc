@@ -2,10 +2,11 @@
 
 import Protocol from "../../src/protocol/protocol"
 import {hex, padded, zeros} from "hex"
+import Wire from "wire"
 
 struct ClientCase
   name: String
-  packet: Protocol.ClientPacket
+  packet: Wire.ClientPacket
   bytes: Bytes
 end
 
@@ -19,42 +20,42 @@ def client_cases() -> List[ClientCase]
   [
     ClientCase(
       name: "identification",
-      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "Steve")),
+      packet: Wire.ClientPacket.Identify(Protocol.Identification(version: 7, name: "Steve")),
       bytes: hex("00 07") + padded("53 74 65 76 65", 64) + padded("2d", 64) + hex("00"),
     ),
     ClientCase(
       name: "identification with the CPE byte",
-      packet: Protocol.ClientPacket.Identify(Protocol.Identification(version: 7, name: "a_1")),
+      packet: Wire.ClientPacket.Identify(Protocol.Identification(version: 7, name: "a_1")),
       bytes: hex("00 07") + padded("61 5f 31", 64) + padded("", 64) + hex("42"),
     ),
     ClientCase(
       name: "set block create",
-      packet: Protocol.ClientPacket.Edit(Protocol.BlockEdit(x: 1, y: 2, z: 3, mode: 1, block: 1)),
+      packet: Wire.ClientPacket.Edit(Protocol.BlockEdit(x: 1, y: 2, z: 3, mode: 1, block: 1)),
       bytes: hex("05 00 01 00 02 00 03 01 01"),
     ),
     ClientCase(
       name: "set block destroy at the short limits",
-      packet: Protocol.ClientPacket.Edit(Protocol.BlockEdit(x: -1, y: 32_767, z: -32_768, mode: 0, block: 49)),
+      packet: Wire.ClientPacket.Edit(Protocol.BlockEdit(x: -1, y: 32_767, z: -32_768, mode: 0, block: 49)),
       bytes: hex("05 ff ff 7f ff 80 00 00 31"),
     ),
     ClientCase(
       name: "pose",
-      packet: Protocol.ClientPacket.Move(Protocol.ClientPose(id: 255, x: 128, y: 2_099, z: 256, yaw: 64, pitch: 16)),
+      packet: Wire.ClientPacket.Move(Protocol.ClientPose(id: 255, x: 128, y: 2_099, z: 256, yaw: 64, pitch: 16)),
       bytes: hex("08 ff 00 80 08 33 01 00 40 10"),
     ),
     ClientCase(
       name: "pose with negative and extreme values",
-      packet: Protocol.ClientPacket.Move(Protocol.ClientPose(id: 3, x: -128, y: -32_768, z: 32_767, yaw: 0, pitch: 9)),
+      packet: Wire.ClientPacket.Move(Protocol.ClientPose(id: 3, x: -128, y: -32_768, z: 32_767, yaw: 0, pitch: 9)),
       bytes: hex("08 03 ff 80 80 00 7f ff 00 09"),
     ),
     ClientCase(
       name: "message",
-      packet: Protocol.ClientPacket.Say(Protocol.ClientChat(unused: 255, text: "hello")),
+      packet: Wire.ClientPacket.Say(Wire.ClientChat(unused: 255, text: "hello")),
       bytes: hex("0d ff") + padded("68 65 6c 6c 6f", 64),
     ),
     ClientCase(
       name: "empty message",
-      packet: Protocol.ClientPacket.Say(Protocol.ClientChat(unused: 1, text: "")),
+      packet: Wire.ClientPacket.Say(Wire.ClientChat(unused: 1, text: "")),
       bytes: hex("0d 01") + padded("", 64),
     ),
   ]

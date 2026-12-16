@@ -76,11 +76,29 @@ def read_join(socket: TCP.Socket) -> Result[List[Bytes]]
   ok(frames)
 end
 
+## The join, and the notice of the player's own arrival that follows it.
+def read_arrival(socket: TCP.Socket) -> Result[List[Bytes]]
+  frames = try read_join(socket)
+  arrival = try read_frame(socket)
+  try Test.assert(arrival[0] == 13 and arrival[1] == 255, "the notice of the arrival follows the join")
+  ok(frames)
+end
+
+## What the server sent until it closed ends with `tail`: a notice or a message sent by the room may come before it.
+def ends_with(read: Result[Bytes], tail: Bytes) -> Result[Void]
+  data = try read
+  try Test.assert(data.length >= tail.length, "the server sent at least the tail")
+  Test.eq(data.slice(data.length - tail.length, tail.length), tail)
+end
+
+## The packet of a notice or a message: the id of the sender and the text, padded.
+def said(id: String, text: String) -> Bytes = hex("0d #{id}") + padded_text(text, 64)
+
 ## A player that has the level and itself: the join read to its end.
 def joined(server: Net.Server, name: String) -> Result[TCP.Socket]
   client = connect(server)
   try send(client, identify_as(name))
-  try read_join(client)
+  try read_arrival(client)
   ok(client)
 end
 

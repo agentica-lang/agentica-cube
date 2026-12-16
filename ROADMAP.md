@@ -1,7 +1,7 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 to 5. What the
+CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 to 6. What the
 project is: [README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs. No dates and no
@@ -11,7 +11,6 @@ Planned layout of what later phases add (the files that exist are in AGENTS.md):
 
 ```text
 src/world/    block.agc (ids 0 to 49, which may be created), level.agc (get, set, version), store.agc (the Store port)
-src/players/  chat.agc (cleaning, lines of 64)
 src/app/      saver.agc (saves snapshots when the level changed)
 src/storage/  storage.agc (facade), memory.agc (tests, and running without saving), file.agc (format, atomic write)
 bench/        the benchmark program and its clients
@@ -74,8 +73,9 @@ the old wiki.vg page (<https://wikivg.booky.dev/Classic_Protocol>), and the sour
 
 Where the sources disagree:
 
-- Strings: the Minecraft Wiki says US-ASCII; the wiki.vg rendering says UTF-8. The first version sends and accepts
-  printable ASCII (0x20 to 0x7E) only. How ClassiCube encodes other characters on the wire is not verified.
+- Strings: the Minecraft Wiki says US-ASCII; the wiki.vg rendering says UTF-8. The first version sends printable ASCII
+  (0x20 to 0x7E) only and accepts only that in a name; in a message any other byte becomes `?` (phase 6). How
+  ClassiCube encodes other characters on the wire is not verified.
 - Block order: the Minecraft Wiki does not say; the wiki.vg rendering and ClassiCube agree (x fastest, then z, then y).
 - Chat sender id: the Minecraft Wiki says ids of 127 or more get a yellow prefix; ClassiCube without CPE does this
   only for 255. Players get ids 0 to 126 and server notices use 255, which satisfies both.
@@ -275,25 +275,40 @@ Goal: several players see each other and the same level.
 - Open: whether the room has to be split if a join storm blocks it (phase 8); immediate fan-out against collecting per
   tick (phase 8 compares them).
 
-## Phase 6: chat
+## Phase 6: chat (done)
 
 Goal: players talk to each other.
 
-- Includes: 0x0d from the client; cleaning of the text (printable ASCII); lines of at most 64 characters, long text
-  split; broadcast with the sender's id; notices for join and leave with id 255; messages count in the packet bucket of
+- Includes: 0x0d from the client; the text of a message cleaned; lines of at most 64 characters, long text split;
+  a broadcast with the sender's id; notices for a join and a leave with id 255; messages count in the packet bucket of
   phase 3.
-- Design: chat is a module of `players`, not a context: no state, two small functions. It becomes a context with
-  commands, channels or history.
+- Design: chat is a module of `players` (`chat.agc`), not a context: no state, two small functions. It becomes a context
+  with commands, channels or history. The room holds no chat state: `Crowds.say` turns a message into deliveries.
 - Leaves out: commands, private messages, history.
 - Packets: 0x0d both ways.
-- Automated: A says "hello" and B receives the 66-byte packet with `A: hello` padded; a long message arrives as
-  several packets in order; bytes below 0x20 and above 0x7E are refused.
-  Unit: the splitting with fixed vectors.
-- Manual: messages show with names; join and leave notices are yellow; a message starting with `/` is treated as
-  text.
-- Risks: `&` colour codes in client text.
-- Open: the line format.
-- Decided: `&` colour codes are stripped from client chat. Text is printable ASCII only.
+- Decided: a line is `Name: text` as 0x0d with the sender's roster id, to every ready player, the sender included. A
+  loading player misses it: chat is not kept for it. `&` colour codes are stripped from client chat: each `&` goes with
+  the hex digit after it, in one pass, so `&c`, `&&cc` and a lone `&` leave no `&`; the text is then trimmed and an
+  empty one sends nothing. A byte of a message that is not printable ASCII becomes `?` and the player is not kicked: a
+  ClassiCube player who types an accent must not lose the connection (this replaces "are refused"; names keep the
+  strict rule). A line over 64 characters is cut in pieces of 64 bytes, in order, with no word wrapping and no prefix
+  on the later ones; they go in one send. Notices use id 255, which the client paints yellow itself, so no `&e` of
+  ours: `Name joined` goes to every ready player, the new one included, when it is ready, and `Name left` to the others
+  when a player that was shown leaves. The unused byte of the client's 0x0d is ignored and a text starting with `/` is
+  plain text. A message is cast like an edit: never lost, and a room that does not take it is "server busy". It costs a
+  token of the packet bucket as every frame, with no other limit. The text of a message is not logged.
+- Automated: unit tests of the text rule (colour codes, `&&cc`, a lone `&`, only spaces, the bytes that become `?`),
+  of the split (64, 65 and the longest case), of the decoder and of the crowd (who gets a line and a notice: the
+  loading, the sender, a player never shown); over real TCP, A says "hello" and B receives the 66 bytes written by
+  hand, and a byte above 0x7E arrives as `?` with the sender still connected. The functional helpers now read the
+  notice of the player's own arrival.
+- Manual, to do with ClassiCube 1.4.0: messages show with names; the join and leave notices are yellow; a message
+  starting with `/` is shown as text; a typed accent shows as `?` (the bytes it sends are not verified); a line over 64
+  characters shows in two pieces.
+- Risks: a client that writes accents in another encoding shows `?` for each byte of it.
+- Done: the decoder of the client's packets is cut to what the server uses (`decode_identification`, `decode_edit`,
+  `decode_pose`, `decode_chat`); the one-for-all `decode_client` and the client packet enum moved to the test support,
+  where the vectors and the round trips use them.
 
 ## Phase 7: world persistence
 

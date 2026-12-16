@@ -16,7 +16,21 @@ def unpack_text(raw: Bytes) -> Result[String]
   String.from_bytes(raw.take(trimmed_length(raw)))
 end
 
+## The text of a 64-byte field of a message: a byte that is not printable ASCII becomes `?`.
+def chat_text(raw: Bytes) -> String
+  letters = raw.take(trimmed_length(raw)).to_a.map { |byte| printable(byte) }
+  letters.join("")
+end
+
 private
+
+def printable(byte: Int) -> String
+  if byte < SPACE or byte > LAST_PRINTABLE
+    "?"
+  else
+    String.from_code(byte)
+  end
+end
 
 def trimmed_length(raw: Bytes) -> Int
   length = raw.length

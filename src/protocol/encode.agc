@@ -1,7 +1,7 @@
 ## Server packets to bytes. The packets are the server's own values: one that does not fit the wire is a bug and halts.
 
-import {short_bytes, sbyte_bytes, ubyte_bytes} from "numbers"
-import {ServerPacket} from "packets"
+import {short_bytes, sbyte_bytes, ubyte_bytes, unsigned_short, BYTE_RANGE} from "numbers"
+import {ServerPacket, Teleport} from "packets"
 import Text from "text"
 
 CHUNK_SIZE = 1_024
@@ -42,16 +42,7 @@ def encode_server(packet: ServerPacket) -> Bytes
         ubyte_bytes(spawn.yaw),
         ubyte_bytes(spawn.pitch),
       ])
-    ServerPacket.Teleported(to) ->
-      Bytes.concat([
-        ubyte_bytes(8),
-        ubyte_bytes(to.id),
-        short_bytes(to.x),
-        short_bytes(to.y),
-        short_bytes(to.z),
-        ubyte_bytes(to.yaw),
-        ubyte_bytes(to.pitch),
-      ])
+    ServerPacket.Teleported(to) -> teleport_bytes(to)
     ServerPacket.Moved(move) ->
       Bytes.concat([
         ubyte_bytes(9),
@@ -77,4 +68,24 @@ def encode_server(packet: ServerPacket) -> Bytes
     ServerPacket.Kick(reason) -> Bytes.concat([ubyte_bytes(14), Text.pack_text(reason)])
     ServerPacket.UserType(kind) -> Bytes.concat([ubyte_bytes(15), ubyte_bytes(kind)])
   end
+end
+
+private
+
+def teleport_bytes(to: Teleport) -> Bytes
+  x = unsigned_short(to.x)
+  y = unsigned_short(to.y)
+  z = unsigned_short(to.z)
+  Bytes.from_list([
+    8,
+    to.id,
+    x / BYTE_RANGE,
+    x % BYTE_RANGE,
+    y / BYTE_RANGE,
+    y % BYTE_RANGE,
+    z / BYTE_RANGE,
+    z % BYTE_RANGE,
+    to.yaw,
+    to.pitch,
+  ]).unwrap!
 end

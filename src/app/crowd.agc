@@ -20,12 +20,6 @@ struct Crowd
   moved: Set[Int]
 end
 
-## The pose packet of a player that moved, and the connection it came from.
-struct Mover
-  conn: Int
-  packet: Bytes
-end
-
 ## The crowd after an event, and what the event sends.
 struct Update
   crowd: Crowd
@@ -107,16 +101,32 @@ def answer(crowd: Crowd, conn: Int, packet: Bytes) -> Update
   Update(crowd: crowd, deliveries: [Delivery(conn: conn, bytes: packet)])
 end
 
-## One send for each player that is shown: the latest pose of each other player that moved since the last tick.
+## One send for each player that is shown: the latest pose of each other player that moved since the last tick. The
+## poses are joined once; a mover gets the bytes before and after its own.
 def tick(crowd: Crowd) -> Update
   return nothing(crowd) if crowd.moved.empty?
 
   everyone = shown(crowd)
   movers = everyone.select { |player| crowd.moved.include?(player.conn) }
-  poses = movers.map { |player| Mover(conn: player.conn, packet: pose_packet(player)) }
-  all = Bytes.concat(poses.map { |pose| pose.packet })
-  deliveries = everyone.flat_map { |player| poses_for(crowd, player, poses, all) }
-  Update(crowd: crowd.with(moved: Set.new([])), deliveries: deliveries)
+  all = Bytes.concat(movers.map { |player| pose_packet(player) })
+  still = crowd.with(moved: Set.new([]))
+  return nothing(still) if all.empty?
+
+  deliveries: List[Delivery] = []
+  offset = 0
+  for player in everyone
+    if crowd.moved.include?(player.conn)
+      others = all.take(offset) + all.drop(offset + Protocol.TELEPORT_SIZE)
+      offset = offset + Protocol.TELEPORT_SIZE
+      if not others.empty?
+        deliveries = deliveries.push(Delivery(conn: player.conn, bytes: others))
+      end
+    else
+      deliveries = deliveries.push(Delivery(conn: player.conn, bytes: all))
+    end
+  end
+
+  Update(crowd: still, deliveries: deliveries)
 end
 
 private
@@ -151,14 +161,6 @@ def introduce(crowd: Crowd, conn: Int, kept: Changes.Changes) -> Update
   seen = [joined] + Changes.packets(kept) + others.map { |player| spawn_packet(player) }
   announced = others.map { |player| Delivery(conn: player.conn, bytes: here) }
   Update(crowd: crowd, deliveries: deliver(conn, seen) + announced)
-end
-
-def poses_for(crowd: Crowd, player: Players.Player, poses: List[Mover], all: Bytes) -> List[Delivery]
-  if crowd.moved.include?(player.conn)
-    deliver(player.conn, poses.select { |pose| pose.conn != player.conn }.map { |pose| pose.packet })
-  else
-    [Delivery(conn: player.conn, bytes: all)]
-  end
 end
 
 def chat_packet(id: Int, line: String) -> Bytes

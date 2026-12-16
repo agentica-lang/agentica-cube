@@ -18,10 +18,10 @@ def block(block: String) -> Bytes = hex("06 00 01 00 05 00 02 #{block}")
 
 def other(block: String) -> Bytes = hex("06 00 02 00 05 00 02 #{block}")
 
-# The crowd of the connections 1, 2 and so on, which join in order with the names Ann, Bob, Cid: all loading.
+# The crowd of the connections 1, 2 and so on, which join in order with the names Ann, Bob, Cid, Dee: all loading.
 def loading(count: Int) -> Result[Crowds.Crowd]
   crowd = Crowds.new_crowd()
-  names = ["Ann", "Bob", "Cid"]
+  names = ["Ann", "Bob", "Cid", "Dee"]
   for conn in 1..count
     crowd = (try Crowds.join(crowd, conn, names[conn - 1], pose(80), Changes.empty())).crowd
   end
@@ -177,6 +177,40 @@ def test_several_movers_make_one_send_each_and_nobody_gets_its_own_pose() -> Res
   try Test.eq(update.deliveries[0].bytes, moved("01", "00 14"))
   try Test.eq(update.deliveries[1].bytes, moved("00", "00 0a"))
   Test.eq(update.deliveries[2].bytes, moved("00", "00 0a") + moved("01", "00 14"))
+end
+
+def test_a_mover_gets_exactly_the_poses_of_the_other_movers_in_order() -> Result[Void]
+  crowd = Crowds.move(Crowds.move(Crowds.move(try shown(4), 1, pose(10)), 2, pose(20)), 3, pose(30))
+  update = Crowds.tick(crowd)
+  first = moved("00", "00 0a")
+  second = moved("01", "00 14")
+  third = moved("02", "00 1e")
+  Test.eq(
+    update.deliveries,
+    [to(1, second + third), to(2, first + third), to(3, first + second), to(4, first + second + third)],
+  )
+end
+
+def test_movers_apart_get_each_other_and_a_player_between_them_gets_both() -> Result[Void]
+  crowd = Crowds.move(Crowds.move(try shown(4), 1, pose(10)), 3, pose(30))
+  first = moved("00", "00 0a")
+  third = moved("02", "00 1e")
+  Test.eq(Crowds.tick(crowd).deliveries, [to(1, third), to(2, first + third), to(3, first), to(4, first + third)])
+end
+
+def test_a_loading_mover_between_two_movers_is_skipped() -> Result[Void]
+  ready = [1, 2, 4].reduce(try loading(4)) do |crowd, conn| Crowds.ready(crowd, conn).crowd end
+  crowd = Crowds.move(Crowds.move(Crowds.move(ready, 2, pose(20)), 3, pose(30)), 4, pose(40))
+  second = moved("01", "00 14")
+  fourth = moved("03", "00 28")
+  Test.eq(Crowds.tick(crowd).deliveries, [to(1, second + fourth), to(2, fourth), to(4, second)])
+end
+
+def test_a_tick_where_only_a_loading_player_moved_sends_nothing() -> Result[Void]
+  joined = try Crowds.join(try shown(2), 3, "Cid", pose(80), Changes.empty())
+  update = Crowds.tick(Crowds.move(joined.crowd, 3, pose(30)))
+  try Test.eq(update.deliveries, [])
+  Test.eq(Crowds.tick(update.crowd).deliveries, [])
 end
 
 def test_a_player_that_loads_gets_no_pose_while_one_that_is_shown_moves() -> Result[Void]

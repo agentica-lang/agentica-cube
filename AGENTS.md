@@ -1,6 +1,6 @@
 # agentica-cube
 
-A Minecraft Classic 0.30 server (protocol 7) in Agentica. What it is and its scope: [README.md](README.md). The phases,
+A Minecraft Classic 0.30 server (protocol 7) in Agentica. What it is: [README.md](README.md). The phases,
 the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 
 ## Run
@@ -47,6 +47,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 
 ```text
 README.md, ROADMAP.md           what the project is; the phases, the wire facts and the packet table
+docs/                          for the README: running.md (options, worlds, rules), references.md (licences), a picture
 agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) and the lock of the packages
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
@@ -286,7 +287,8 @@ Code rules:
 - Failures are `Result`; halting forms (`!`) only for a bug. Values from the wire are `Int` until checked; sized types
   (`Binary.write_u16_be`) appear only at the codec's edge.
 - Name modules after the domain (`roster`, `level`), never `utils` or `helpers`.
-- Do not copy code or text from the references (licences in README). Facts about the protocol are cited, not pasted.
+- Do not copy code or text from the references (licences in [docs/references.md](docs/references.md)). Facts about the
+  protocol are cited, not pasted.
   The one exception is `native/classicube/`, ClassiCube's generator (BSD 3-clause), with its notices.
 - Helper scripts are written in Agentica, in `scripts/`, with their own unit tests; no Python or shell logic.
 - Never commit a key, a token or a world file.

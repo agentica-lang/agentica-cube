@@ -1,3 +1,4 @@
+import Binary from "std/binary"
 import Numbers from "../../../src/protocol/numbers"
 import {hex} from "../../support/hex"
 
@@ -30,4 +31,21 @@ def test_a_short_and_a_byte_read_back_as_written_at_the_edges() -> Result[Void]
   try Test.eq(shorts.map { |value| Numbers.read_short(Numbers.short_bytes(value), 0) }, shorts)
   bytes = [0, 1, 127, 128, 255]
   Test.eq(bytes.map { |value| Numbers.read_ubyte(Numbers.ubyte_bytes(value), 0) }, bytes)
+end
+
+def test_the_writers_give_the_bytes_of_std_binary_at_the_edges() -> Result[Void]
+  shorts = [-32_768, -32_767, -256, -255, -1, 0, 1, 127, 128, 255, 256, 32_766, 32_767]
+  try Test.eq(
+    shorts.map { |value| Numbers.short_bytes(value) },
+    shorts.map { |value| Binary.write_i16_be(value.to_int16!) },
+  )
+
+  ubytes = [0, 1, 127, 128, 255]
+  try Test.eq(
+    ubytes.map { |value| Numbers.ubyte_bytes(value) },
+    ubytes.map { |value| Binary.write_u8(value.to_uint8!) },
+  )
+
+  sbytes = [-128, -1, 0, 1, 127]
+  Test.eq(sbytes.map { |value| Numbers.sbyte_bytes(value) }, sbytes.map { |value| Binary.write_i8(value.to_int8!) })
 end

@@ -3,11 +3,9 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Status: the project skeleton, the CI, the codec of the Classic wire format and the first six phases are implemented:
-the server accepts connections, exchanges the identification, sends a flat level, where the client stands and stays
-connected, follows the client's position, and several players see each other move and build in the same level, and talk.
-The plan is in [ROADMAP.md](ROADMAP.md), the rules in [AGENTS.md](AGENTS.md). Everything below that says "will"
-describes the goal, not the code.
+Players connect with the ClassiCube client, build together in one flat level, see each other move and chat. The level is
+kept in memory: a restart starts again from a flat one. The plan is in [ROADMAP.md](ROADMAP.md), the rules in
+[AGENTS.md](AGENTS.md).
 
 The purpose is to show what Agentica can do for networking: many TCP connections, each with its own tasks, one owner
 for the shared world, bounded queues, and a server that stays responsive when a client is slow.
@@ -32,12 +30,11 @@ grass at its middle and stays connected while it is idle. The name must be free 
 client's position and sends it back to the spawn when it goes more than 128 blocks outside the level; blocks 1 to 49
 can be placed and any block broken except the bottom layer, and the server puts back a refused one. Players see each
 other appear, move (the poses go out 20 times a second) and leave, and every change of a block reaches all of them;
-a client that stops reading is dropped by dock. Players talk: a line reaches all of them as `Name: text` (a `&` is removed
-with the hex digit after it, and a typed `&c` reaches the server as `%c`, which stays as text; a byte that is not ASCII
-shows as `?`; a line over 64 characters is cut in pieces), and each arrival and departure is announced. The first four
-phases were
-checked with ClassiCube 1.4.0 (what is left is in [ROADMAP.md](ROADMAP.md)) and all of them, in the tests, with
-hand-written bytes.
+a client that stops reading is dropped by dock. Players talk: a line reaches all of them as `Name: text` (a `&` is
+removed with the hex digit after it, and a typed `&c` reaches the server as `%c`, which stays as text; a byte that is
+not ASCII shows as `?`; a line over 64 characters is cut in pieces), and each arrival and departure is announced. All
+of it is tested with hand-written bytes, and the main paths were checked with ClassiCube 1.4.0 (what is left to check
+by hand is in [ROADMAP.md](ROADMAP.md)).
 
 ## References
 
@@ -52,7 +49,7 @@ December 2026 in the default branch of each repository.
 | [Classic server protocol](https://minecraft.wiki/w/Classic_server_protocol) | the protocol specification | text under CC BY-NC-SA 3.0 |
 
 All of them may be read and studied. Do not copy code or text from them: the MCGalaxy code is GPL, the wiki text is
-share-alike and non-commercial, and our own licence is not chosen. ClassiCube and cserver permit copying with their
+share-alike and non-commercial, and this project is MIT. ClassiCube and cserver permit copying with their
 notices, but nothing is copied from them either, so that this project's behaviour is its own. The facts used from
 them are cited in [ROADMAP.md](ROADMAP.md).
 
@@ -62,4 +59,4 @@ This project is not affiliated with, endorsed by or connected to Mojang or Micro
 
 ## Licence
 
-No licence has been chosen for the code of this project yet.
+MIT, see [LICENSE](LICENSE).

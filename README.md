@@ -1,4 +1,4 @@
-# minecraft-classic
+# agentica-cube
 
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.

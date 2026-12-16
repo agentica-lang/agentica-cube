@@ -12,6 +12,10 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
   `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
+- `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
+  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is checked. `make bench-smoke` runs few
+  players for a second and fails only when a scenario does not finish; CI runs it. Run `make bench` alone on the
+  machine: the server and the players share its cores.
 
 ## Tests and checks
 
@@ -40,7 +44,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ```text
 README.md, ROADMAP.md           what the project is; the phases, the wire facts and the packet table
 agentica.toml, agentica.lock   manifest (Agentica version, dock, [style]) and the lock of the packages
-Makefile                       install, check, fmt-check, test, coverage, coupling, run
+Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
 .github/workflows/ci.yml       CI
 src/
@@ -79,8 +83,19 @@ src/
     ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler
     ├── connection.agc         the handler, one client: handshake, join, ping task, frames until it leaves
     └── bucket.agc             token bucket of a connection's packets, pure, takes the time as an argument
+bench/                         the benchmark of the server, in Agentica; may use tests/support
+├── bench.agc                  the program: options, scenarios in rounds, the table
+├── plan.agc                   the scenarios: players, load (idle, poses, edits), seconds
+├── server.agc                 the server as a child process (free port, SIGTERM at the end, profile environment)
+├── crowd.agc                  the players over real TCP, their latency and lag in ATS tables, the windows of CPU time
+├── stamp.agc                  the send time inside a pose (x) or an edit (x and z), and the latency read back
+├── stream.agc                 the bytes of the server cut into packets by the size of each id
+├── usage.agc                  CPU time and memory of a process from /proc
+├── machine.agc                the Agentica version, the CPU model and the cores
+├── stats.agc                  percentiles of counts by value, the median and spread of runs
+└── report.agc                 the metrics of a run, the markdown table, the warnings
 tests/
-├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
+├── unit/                      mirrors src/ and bench/: app, bench, net, players, protocol, world, config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
                                multiplayer_test.agc, consistent_join_test.agc, chat_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (the

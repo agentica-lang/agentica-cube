@@ -1,0 +1,97 @@
+## The benchmark of the server: `agentica bench/bench.agc`, from the root of the repository. It starts the server as a
+## child process for each scenario, runs players against it and prints a table.
+
+import OP from "std/option_parser"
+import {Kind, Opt} from "std/option_parser"
+import Crowd from "crowd"
+import Machine from "machine"
+import Plan from "plan"
+import Report from "report"
+import Server from "server"
+
+struct Options
+  smoke: Bool
+  runs: Int
+  only: String
+  env: Map[String, String]
+end
+
+def main() -> Void
+  options = options(OP.run!(OP.parse(parser(), System.args())))
+  case bench(options)
+    error(e) ->
+      IO.warn("bench failed: #{e.message}")
+      System.exit(1)
+    ok(_) -> nil
+  end
+end
+
+private
+
+struct Measured
+  metrics: List[Report.Metric]
+  warnings: List[String]
+end
+
+def parser() -> OP.Parser
+  OP.new(
+    "bench",
+    "Runs players against the server and prints a table",
+    [],
+    [
+      Opt(name: "smoke", kind: Kind.Flag, help: "few players for a second: only checks that the scenarios finish"),
+      Opt(name: "runs", kind: Kind.Int, default: "3", min: some(1), help: "runs of each scenario"),
+      Opt(name: "only", help: "the scenarios whose name starts with this, such as move"),
+      Opt(name: "profile", help: "write the VM profile of the server to this file"),
+      Opt(name: "folded", kind: Kind.Flag, help: "with --profile: folded stacks, not the report"),
+    ],
+  )
+end
+
+def options(parsed: OP.Parsed) -> Options
+  env: Map[String, String] = {}
+  case OP.optional_string(parsed, "profile")
+    some(path) -> env = Server.profile_env(path, OP.flag(parsed, "folded"))
+    none -> nil
+  end
+
+  Options(
+    smoke: OP.flag(parsed, "smoke"),
+    runs: OP.int(parsed, "runs"),
+    only: OP.optional_string(parsed, "only").unwrap_or(""),
+    env: env,
+  )
+end
+
+def bench(options: Options) -> Result[Void]
+  plans = Plan.scenarios(options.smoke).select { |plan| plan.name.start_with?(options.only) }
+  return error("no scenario starts with #{options.only}") if plans.empty?
+
+  machine = try Machine.read()
+  runs: List[List[Report.Metric]] = []
+  warnings: List[String] = []
+  for round in 1..options.runs
+    metrics: List[Report.Metric] = []
+    for plan in plans
+      IO.warn("run #{round} of #{options.runs}: #{plan.name}")
+      measured = try measure(plan, options.env, machine.cores)
+      metrics = metrics + measured.metrics
+      warnings = warnings + measured.warnings
+    end
+
+    runs = runs.push(metrics)
+  end
+
+  puts("#{Machine.describe(machine, options.runs)}\n")
+  puts(Report.table(runs))
+  for warning in warnings
+    puts("warning: #{warning}")
+  end
+
+  ok()
+end
+
+def measure(plan: Plan.Plan, env: Map[String, String], cores: Int) -> Result[Measured]
+  outcome = try Server.serve(env) do |server| Crowd.run(server, plan) end
+  ok(Measured(metrics: Report.metrics(plan, outcome), warnings: Report.warnings(plan, outcome, cores)))
+end

@@ -1,9 +1,9 @@
 # Needs agentica (the version of agentica.toml) and rg (ripgrep with PCRE2) on PATH.
 AGC ?= agentica
 COVERAGE_MIN := 80
-SOURCES := main.agc src tests scripts
+SOURCES := main.agc src bench tests scripts
 
-.PHONY: install check fmt-check test coverage coupling run
+.PHONY: install check fmt-check test coverage coupling run bench bench-smoke
 
 # The packages of agentica.toml, into deps/ (ignored by git, and not part of check, fmt or coverage).
 install:
@@ -21,6 +21,14 @@ test:
 # The server on 127.0.0.1:25565; options after OPTS, such as OPTS="--port 0".
 run:
 	$(AGC) main.agc $(OPTS)
+
+# The benchmark of the server: a table of numbers, which no test checks; options after OPTS, such as OPTS="--runs 1".
+bench:
+	$(AGC) bench/bench.agc $(OPTS)
+
+# Few players for a second: fails only when a scenario does not finish.
+bench-smoke:
+	$(AGC) bench/bench.agc --smoke --runs 1
 
 # A test run that fails, or a report that is missing or empty, fails the target; src/ files that no test loads count as
 # uncovered (scripts/coverage_gate.agc).

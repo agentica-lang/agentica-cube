@@ -1,0 +1,64 @@
+import Crowd from "../../../bench/crowd"
+import Plan from "../../../bench/plan"
+import Report from "../../../bench/report"
+import Usage from "../../../bench/usage"
+
+MOVE = Plan.Plan(name: "move 2", load: Plan.Load.Poses, clients: 2, seconds: 1)
+JOIN = Plan.Plan(name: "join 2", load: Plan.Load.Idle, clients: 2, seconds: 0)
+
+def outcome(lag_ms: Map[Int, Int], server_cpu_ms: Int, bench_cpu_ms: Int) -> Crowd.Outcome
+  window = Crowd.Window(wall_ms: 1_000, server_cpu_ms: server_cpu_ms, bench_cpu_ms: bench_cpu_ms)
+  usage = Usage.Usage(cpu_ms: 0, rss_kib: 204_800, peak_kib: 307_200)
+  Crowd.Outcome(
+    joining: window,
+    running: window,
+    at_start: usage,
+    level_ms: {40: 1, 60: 1},
+    latency_ms: {10: 3, 50: 1},
+    lag_ms: lag_ms,
+    at_end: usage,
+    after_leaving: usage,
+  )
+end
+
+def names(metrics: List[Report.Metric]) -> List[String] = metrics.map { |metric| metric.name }
+
+def test_a_join_has_the_time_of_the_level_the_cpu_and_the_memory() -> Result[Void]
+  metrics = Report.metrics(JOIN, outcome({0: 40}, 500, 100))
+  try Test.eq(metrics[0], Report.Metric(scenario: "join 2", name: "level median (ms)", value: 40))
+  try Test.eq(metrics[1].value, 60)
+  try Test.eq(metrics[2].value, 500)
+  try Test.eq(metrics[3].value, 200)
+  Test.eq(metrics[5].value, 300)
+end
+
+def test_a_load_has_the_percent_of_cpu_and_the_latency() -> Result[Void]
+  metrics = Report.metrics(MOVE, outcome({0: 40}, 500, 100))
+  try Test.eq(names(metrics).take(2), ["server cpu (%)", "bench cpu (%)"])
+  try Test.eq(metrics[0].value, 50)
+  try Test.eq(metrics[1].value, 10)
+  try Test.eq(metrics[4].value, 10)
+  try Test.eq(metrics[5].value, 50)
+  Test.eq(metrics[8].value, 100)
+end
+
+def test_the_table_has_a_row_for_each_metric_with_the_median_and_both_ends() -> Result[Void]
+  runs = [30, 10, 20].map { |value| [Report.Metric(scenario: "move 2", name: "latency p99 (ms)", value: value)] }
+  header = "| scenario | metric | median | least | most |\n|---|---|---:|---:|---:|"
+  Test.eq(Report.table(runs), "#{header}\n| move 2 | latency p99 (ms) | 20 | 10 | 30 |")
+end
+
+def test_players_that_miss_their_rate_are_the_limit() -> Result[Void]
+  try Test.eq(Report.warnings(MOVE, outcome({0: 40}, 500, 100), 8), [])
+  slow = Report.warnings(MOVE, outcome({0: 20}, 500, 100), 8)
+  try Test.eq(slow.length, 1)
+  Test.assert(slow[0].include?("they are the limit"), "the warning says who is the limit")
+end
+
+def test_a_machine_with_no_idle_cores_is_saturated() -> Result[Void]
+  busy = Report.warnings(MOVE, outcome({0: 40}, 5_000, 2_000), 8)
+  try Test.eq(busy.length, 1)
+  Test.assert(busy[0].include?("700% CPU of 8 cores"), "the warning gives the use")
+end
+
+def test_a_join_has_no_warnings() -> Result[Void] = Test.eq(Report.warnings(JOIN, outcome({}, 5_000, 2_000), 2), [])

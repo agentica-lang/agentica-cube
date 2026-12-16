@@ -182,11 +182,10 @@ main.agc, tests/            may import everything
   or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are `World.apply`, which returns the
   same level for a refused edit. The packet bucket is the only limit on edits.
 - Chat: the connection casts the text of a message into the room (`Room.say`) like an edit, never lost; a room that
-  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready
-  player, the
-  sender included, and keeps nothing for the loading ones. The text rule is `players/chat.agc`: each `&` goes with the
-  hex digit after it, one pass, then trim; an empty text sends nothing; a line over 64 characters is cut in pieces of
-  64 with no prefix on the later ones, sent in one `Dock.send`. The decoder turns a byte that is not printable ASCII
+  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready player,
+  the sender included, and keeps nothing for the loading ones. The text rule is `players/chat.agc`: each `&` goes with
+  the hex digit after it, one pass, then trim; an empty text sends nothing; a line over 64 characters is cut in pieces
+  of 64 with no prefix on the later ones, sent in one `Dock.send`. The decoder turns a byte that is not printable ASCII
   into `?` and the player stays (names keep the strict rule); the unused byte is ignored and a text starting with `/`
   is plain text. A join is announced with `Name joined` to every ready player, the new one included, and a leave of a
   shown player with `Name left` to the others, both as 0x0d with id 255, which the client paints yellow. The text of a

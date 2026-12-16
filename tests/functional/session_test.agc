@@ -84,8 +84,8 @@ def test_a_second_identification_in_the_write_of_the_first_is_refused() -> Resul
   server = start(small_level())
   client = connect(server)
   try send(client, steve() + steve())
-  try read_arrival(client)
-  try Test.eq(read_until_closed(client), ok(kick("unexpected identification")))
+  try read_join(client)
+  try ends_with(read_until_closed(client), kick("unexpected identification"))
   Net.stop(server)
 end
 

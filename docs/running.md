@@ -39,4 +39,4 @@ ClassiCube. It is written in C: the first run builds it, so it needs a C compile
 
 The main paths were checked with ClassiCube 1.4.0.
 
-Not supported: the Classic Protocol Extensions (CPE), accounts and the public server list, the web client, anti-cheat.
+What it does not do is in [limits.md](limits.md).

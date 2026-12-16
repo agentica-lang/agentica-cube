@@ -1,4 +1,4 @@
-## Packets with their bytes, written by hand from the wire table of ROADMAP.md.
+## Packets with their bytes, written by hand from the wire table of docs/protocol.md.
 
 import Protocol from "../../src/protocol/protocol"
 import {hex, padded, zeros} from "hex"

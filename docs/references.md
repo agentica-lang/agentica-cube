@@ -14,4 +14,4 @@ All of them may be read and studied. Do not copy code or text from them: the MCG
 share-alike and non-commercial, and this project is MIT. ClassiCube and cserver permit copying with their notices, but
 the only thing copied is the terrain generator of ClassiCube, in `native/classicube/`: its
 [README](../native/classicube/README.md) has the source, the commit and the changes, and its licence is beside it.
-The facts used from them are cited in [ROADMAP.md](../ROADMAP.md).
+The facts used from them are cited in [protocol.md](protocol.md).

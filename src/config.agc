@@ -76,7 +76,7 @@ PRINTABLE_64 = /^[ -~]{0,64}$/
 def parser() -> OP.Parser
   OP.new(
     "agentica-cube",
-    "A Minecraft Classic server",
+    "A ClassiCube server",
     [],
     [
       Opt(name: "host", default: "127.0.0.1", help: "address to listen on"),

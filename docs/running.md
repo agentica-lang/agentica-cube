@@ -34,8 +34,8 @@ volume `world`; the image listens on `0.0.0.0` inside the container.
   `command: ["--name", "My world", "--generator", "classic", "--seed", "2"]`. `--host` and `--world` are set by the
   image.
 - The healthcheck looks for a socket listening on port 25565, without connecting (a connection that sends nothing is a
-  line of the log). With another `--port` inside the container, change the port in `HEALTHCHECK` of the `Dockerfile`
-  (in hex, in `/proc/net/tcp`).
+  line of the log). It reads the IPv4 table `/proc/net/tcp`, as the image binds `0.0.0.0`; with another `--port` or an
+  IPv6 `--host` inside the container, change `HEALTHCHECK` of the `Dockerfile` (the port is in hex).
 - The native modules are found by the path of the compiler, its `--version` and `-dumpmachine`: the image has a stub
   `cc` that gives the answers of the gcc of the build and refuses every other call. Run it as the user it was built
   for; the cache is private to it (mode 0700), so another `--user` finds no module and cannot build one.

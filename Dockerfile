@@ -76,8 +76,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home cube \
-    && mkdir /data \
-    && chown cube:cube /data
+    && mkdir /app /data \
+    && chown cube:cube /app /data
 
 COPY --from=build /opt/agentica /opt/agentica
 COPY --from=build /opt/cc-stub/cc-agentica /usr/local/bin/cc-agentica
@@ -98,7 +98,8 @@ EXPOSE 25565
 # The options of the server go after it: docker run IMAGE --name "My world" --generator classic
 ENTRYPOINT ["agentica", "main.agc", "--host", "0.0.0.0", "--world", "/data/world.db"]
 
-# Looks for a socket listening on port 25565 (63DD in hex), with no connection: a connection that sends nothing is a
-# line of the log. With another --port, build the image with this line changed.
+# Looks for a socket listening on port 25565 (63DD in hex) in the IPv4 table, with no connection: a connection that
+# sends nothing is a line of the log. It assumes the IPv4 bind of the entrypoint; with another --host (IPv6) or --port,
+# build the image with this line changed.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD ["grep", "-q", ":63DD 00000000:0000 0A", "/proc/net/tcp"]

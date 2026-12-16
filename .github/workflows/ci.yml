@@ -100,11 +100,12 @@ jobs:
           docker compose restart
           python3 .github/docker_handshake.py 127.0.0.1 25565 --name ci --expect-block 10 40 10 20
 
-      # Another HOME is another key of the bytecode cache of the image, so the program is compiled again and the native
-      # modules must still be found in the cache of the build, with no compiler in the image.
+      # An empty build folder (and another HOME) is a miss of the bytecode cache of the image, so the program is
+      # compiled again and the native modules must still be found in the cache of the build, with no compiler.
       - name: Start with a cold bytecode cache
         run: |
-          docker run -d --name cold -p 25566:25565 -e HOME=/tmp/h agentica-cube:latest \
+          docker run -d --name cold -p 25566:25565 -e HOME=/tmp/h -e AGENTICA_BUILD_DIR=/tmp/b \
+            agentica-cube:latest \
             --generator classic --seed 2 --name ci
           python3 .github/docker_handshake.py 127.0.0.1 25566 --name ci
 

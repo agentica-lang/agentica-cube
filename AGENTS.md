@@ -48,13 +48,13 @@ src/
 ├── protocol/                  Classic wire format, pure
 │   ├── protocol.agc           facade
 │   ├── packets.agc            packet records and the two enums (client, server)
-│   ├── decode.agc             bytes to client packet
+│   ├── decode.agc             the identification, edits, poses and the text of a message from their frames
 │   ├── encode.agc             server packet to bytes
 │   ├── fixed.agc              fixed-point positions: block centre, eye height
 │   ├── frame.agc              client packet sizes by id, incremental reader
 │   ├── level_stream.agc       blocks to count, gzip (through Lazy) and chunks of 1024 with the percent
 │   ├── numbers.agc            the wire's shorts and bytes, read and written
-│   └── text.agc               64-byte space-padded strings, printable ASCII
+│   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message shows others as `?`
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
 │   ├── block.agc              the block ids of the flat level, air, the range a player may create
@@ -64,6 +64,7 @@ src/
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
 │   ├── name.agc               the name rule
+│   ├── chat.agc               the text of a message without colour codes, and its lines of 64 with the name
 │   ├── pose.agc               position and orientation of a player
 │   └── roster.agc             ids 0 to 126, names unique ignoring case, join, leave, find, move
 ├── app/                       use cases
@@ -81,10 +82,11 @@ src/
 tests/
 ├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
-                               multiplayer_test.agc, consistent_join_test.agc: real TCP on port 0
-└── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
-                               bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
-                               with their bytes)
+                               multiplayer_test.agc, consistent_join_test.agc, chat_test.agc: real TCP on port 0
+└── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (the
+                               client packets as a test type, to bytes and back; server packets from bytes; the level
+                               stream), hex.agc (hex bytes, the 0x0d packet of a message or notice), vectors.agc
+                               (packets with their bytes)
 scripts/                       tools in Agentica: coverage.agc (the gate), coverage_gate.agc and its test
 ```
 
@@ -179,6 +181,15 @@ main.agc, tests/            may import everything
   answered to the sender only, with the block that is really there; one outside the level is ignored. The rules (mode 0
   or 1, block 1 to 49 to create, layer y=0 never changes, a destroy makes air) are `World.apply`, which returns the
   same level for a refused edit. The packet bucket is the only limit on edits.
+- Chat: the connection casts the text of a message into the room (`Room.say`) like an edit, never lost; a room that
+  does not take it is "server busy". The room sends `Name: text` as 0x0d with the sender's id to every ready player,
+  the sender included, and keeps nothing for the loading ones. The text rule is `players/chat.agc`: each `&` goes with
+  the hex digit after it, one pass, then trim; an empty text sends nothing; a line over 64 characters is cut in pieces
+  of 64 with no prefix on the later ones, sent in one `Dock.send`. The decoder turns a byte that is not printable ASCII
+  into `?` and the player stays (names keep the strict rule); the unused byte is ignored and a text starting with `/`
+  is plain text. A join is announced with `Name joined` to every ready player, the new one included, and a leave of a
+  shown player with `Name left` to the others, both as 0x0d with id 255, which the client paints yellow. The text of a
+  message is never logged.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

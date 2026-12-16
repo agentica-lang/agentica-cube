@@ -66,6 +66,11 @@ module Room
     Actor.cast(room.address, Msg.Edit(conn, edit), CALL_WAIT_MS)
   end
 
+  ## Like an edit, a message is never lost. The room cleans it and sends it, with the name, to the players shown.
+  def say(room: Ref, conn: Int, text: String) -> Result[Void]
+    Actor.cast(room.address, Msg.Say(conn, text), CALL_WAIT_MS)
+  end
+
   def roster(room: Ref) -> Result[Players.Roster]
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Roster(reply) end
   end
@@ -91,6 +96,7 @@ module Room
     Leave(Int)
     Move(Int, Players.Pose)
     Edit(Int, World.Edit)
+    Say(Int, String)
     Roster(Actor.Reply[Players.Roster])
   end
 
@@ -101,6 +107,7 @@ module Room
       Msg.Leave(conn) -> Actor.continue(release(state, conn))
       Msg.Move(conn, pose) -> Actor.continue(state.with(crowd: Crowds.move(state.crowd, conn, pose)))
       Msg.Edit(conn, edit) -> Actor.continue(edited(state, conn, edit))
+      Msg.Say(conn, text) -> Actor.continue(sent(state, Crowds.say(state.crowd, conn, text)))
       Msg.Roster(reply) ->
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)

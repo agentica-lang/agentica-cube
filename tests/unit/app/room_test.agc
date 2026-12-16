@@ -1,7 +1,7 @@
 import Players from "../../../src/players/players"
 import App from "../../../src/app/app"
 import World from "../../../src/world/world"
-import {hex} from "../../support/hex"
+import {hex, notice, padded_text} from "../../support/hex"
 
 # Short, so a test that waits for a tick waits little.
 TICK_MS = 5
@@ -74,9 +74,10 @@ def test_a_room_that_is_gone_does_not_take_a_pose() -> Result[Void]
 end
 
 # The block answered to an edit is the one of 0x06 at the position; the bytes are what the client's send function got.
-def sent_by(room: App.Room.Ref, conn: Int, out: Channel[Bytes]) -> Result[Void]
+def sent_by(room: App.Room.Ref, conn: Int, out: Channel[Bytes]) -> Result[Bytes]
   try App.Room.join(room, conn, "P#{conn}") do |bytes| _ = out.send(bytes, 0) end
-  App.Room.ready(room, conn)
+  try App.Room.ready(room, conn)
+  answer(out)
 end
 
 def edit(x: Int, y: Int, z: Int, mode: Int, block: Int) -> App.Edit
@@ -122,7 +123,7 @@ def test_a_player_gets_nothing_while_it_loads_and_what_came_meanwhile_when_it_is
   try Test.eq(answer(first), ok(hex("06 00 01 00 05 00 02 07")))
   try Test.assert(not second.recv(0).ok?, "nothing reached the player that loads")
   try App.Room.ready(room, 2)
-  try Test.eq(ok((try answer(second)).take(8)), ok(hex("06 00 01 00 05 00 02 07")))
+  try Test.eq(ok((try answer(second)).slice(66, 8)), ok(hex("06 00 01 00 05 00 02 07")))
   try Test.eq(packet_id(first), ok(7))
   App.Room.stop(room)
 end
@@ -132,13 +133,13 @@ def test_a_pose_reaches_the_other_player_at_a_tick_and_a_leave_despawns_it() -> 
   first: Channel[Bytes] = Channel.new()
   second: Channel[Bytes] = Channel.new()
   try sent_by(room, 1, first)
-  try sent_by(room, 2, second)
+  arrival = try sent_by(room, 2, second)
+  try Test.eq(arrival.slice(66, 2), hex("07 00"))
   try Test.eq(packet_id(first), ok(7))
-  try Test.eq(packet_id(second), ok(7))
   try Test.assert(App.Room.move(room, 1, at(40)), "the room takes the pose")
   try Test.eq(answer(second), ok(hex("08 00 00 28 00 d3 00 70 01 02")))
   App.Room.leave(room, 1)
-  try Test.eq(answer(second), ok(hex("0c 00")))
+  try Test.eq(answer(second), ok(hex("0c 00") + notice("P1 left")))
   try Test.assert(not first.recv(0).ok?, "nobody got its own pose back")
   App.Room.stop(room)
 end
@@ -150,5 +151,19 @@ def test_a_player_that_joins_later_gets_the_edited_level() -> Result[Void]
   try App.Room.edit(room, 1, edit(3, 9, 5, 1, 42))
   welcome = try welcomed(try join(room, 2, "Bob"))
   try Test.eq(World.get(welcome.level, 3, 9, 5), 42)
+  App.Room.stop(room)
+end
+
+def test_a_message_reaches_every_player_that_is_shown_with_the_name_of_its_sender() -> Result[Void]
+  room = started()
+  first: Channel[Bytes] = Channel.new()
+  second: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, first)
+  try sent_by(room, 2, second)
+  try answer(first)
+  try App.Room.say(room, 2, "hi")
+  line = hex("0d 01") + padded_text("P2: hi", 64)
+  try Test.eq(answer(first), ok(line))
+  try Test.eq(answer(second), ok(line))
   App.Room.stop(room)
 end

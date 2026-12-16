@@ -46,7 +46,8 @@ def join(crowd: Crowd, conn: Int, name: String, pose: Players.Pose) -> Result[En
   ok(Entered(crowd: crowd.with(roster: joined.roster, loading: loading), id: joined.id))
 end
 
-## The player has the level: it gets the block changes kept for it and then each other player, and they get it.
+## The player has the level: it gets the notice of its arrival, the block changes kept for it and then each other
+## player; they get it and the notice.
 def ready(crowd: Crowd, conn: Int) -> Update
   case crowd.loading.get(conn)
     none -> nothing(crowd)
@@ -68,7 +69,7 @@ def leave(crowd: Crowd, conn: Int) -> Update
       if crowd.loading.key?(conn)
         nothing(gone)
       else
-        Update(crowd: gone, deliveries: to_shown(gone, despawn_packet(player)))
+        Update(crowd: gone, deliveries: to_shown(gone, despawn_packet(player) + notice("#{player.name} left")))
       end
   end
 end
@@ -84,6 +85,19 @@ end
 def broadcast(crowd: Crowd, packet: Bytes) -> Update
   kept = crowd.loading.keys.reduce(crowd.loading) do |loading, conn| keep(loading, conn, packet) end
   Update(crowd: crowd.with(loading: kept), deliveries: to_shown(crowd, packet))
+end
+
+## What a shown player says, with its name, to every player that is shown, itself included. Nothing is kept for the
+## loading ones.
+def say(crowd: Crowd, conn: Int, text: String) -> Update
+  case Players.find(crowd.roster, conn)
+    none -> nothing(crowd)
+    some(player) ->
+      lines = Players.lines(player.name, text).map { |line| chat_packet(player.id, line) }
+      return nothing(crowd) if lines.empty?
+
+      Update(crowd: crowd, deliveries: to_shown(crowd, Bytes.concat(lines)))
+  end
 end
 
 ## A packet for one player only.
@@ -104,6 +118,8 @@ def tick(crowd: Crowd) -> Update
 end
 
 private
+
+NOTICE_ID = 255
 
 def nothing(crowd: Crowd) -> Update = Update(crowd: crowd, deliveries: [])
 
@@ -128,8 +144,9 @@ end
 def introduce(crowd: Crowd, conn: Int, kept: List[Bytes]) -> Update
   me = Players.find(crowd.roster, conn).unwrap!
   others = shown(crowd).select { |player| player.conn != conn }
-  here = spawn_packet(me)
-  seen = kept + others.map { |player| spawn_packet(player) }
+  joined = notice("#{me.name} joined")
+  here = spawn_packet(me) + joined
+  seen = [joined] + kept + others.map { |player| spawn_packet(player) }
   announced = others.map { |player| Delivery(conn: player.conn, bytes: here) }
   Update(crowd: crowd, deliveries: deliver(conn, seen) + announced)
 end
@@ -141,6 +158,12 @@ def poses_for(crowd: Crowd, player: Players.Player, poses: List[Mover], all: Byt
     [Delivery(conn: player.conn, bytes: all)]
   end
 end
+
+def chat_packet(id: Int, line: String) -> Bytes
+  Protocol.encode_server(Protocol.ServerPacket.Chat(Protocol.ServerChat(id: id, text: line)))
+end
+
+def notice(text: String) -> Bytes = chat_packet(NOTICE_ID, text)
 
 def spawn_packet(player: Players.Player) -> Bytes
   pose = player.pose

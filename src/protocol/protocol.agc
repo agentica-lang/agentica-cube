@@ -11,8 +11,6 @@ export Packets.CLASSIC_VERSION
 export Packets.Identification
 export Packets.BlockEdit
 export Packets.ClientPose
-export Packets.ClientChat
-export Packets.ClientPacket
 export Packets.ServerInfo
 export Packets.LevelChunk
 export Packets.Dimensions
@@ -24,7 +22,8 @@ export Packets.Shift
 export Packets.Turn
 export Packets.ServerChat
 export Packets.ServerPacket
-export Decode.decode_client
+export Decode.decode_identification
+export Decode.decode_chat
 export Decode.decode_edit
 export Decode.decode_pose
 export Encode.encode_server

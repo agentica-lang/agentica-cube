@@ -24,18 +24,6 @@ struct ClientPose
   pitch: Int
 end
 
-struct ClientChat
-  unused: Int
-  text: String
-end
-
-enum ClientPacket
-  Identify(Identification)
-  Edit(BlockEdit)
-  Move(ClientPose)
-  Say(ClientChat)
-end
-
 struct ServerInfo
   version: Int
   name: String

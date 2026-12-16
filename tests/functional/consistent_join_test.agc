@@ -5,7 +5,7 @@ import {
   connect, identify_as, joined, players_online?, read_frame, read_join, send, start, tasks_back_to?,
 } from "../support/client"
 import {hex} from "../support/hex"
-import {encode_client, level_stream} from "../support/wire"
+import {encode_client, level_stream, ClientPacket} from "../support/wire"
 
 WIDTH = 256
 CELLS = 20
@@ -33,7 +33,7 @@ end
 
 def last_edit() -> Protocol.BlockEdit = Protocol.BlockEdit(x: 255, y: 63, z: 255, mode: 1, block: 49)
 
-def packet(edit: Protocol.BlockEdit) -> Bytes = encode_client(Protocol.ClientPacket.Edit(edit))
+def packet(edit: Protocol.BlockEdit) -> Bytes = encode_client(ClientPacket.Edit(edit))
 
 # Edits without pause until the joining player has a change after its level: a batch, then its answers, which keep the
 # pace of the room. The last edit is sent in any case. The bound keeps the test within the step budget of a test file.

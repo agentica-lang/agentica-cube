@@ -4,7 +4,7 @@ import {client_cases, server_cases, ClientCase, ServerCase} from "../../support/
 
 def client_round(row: ClientCase) -> Test.Case
   Test.test("client #{row.name}: decode of encode") do
-    Test.eq(Protocol.decode_client(Wire.encode_client(row.packet)), ok(row.packet))
+    Test.eq(Wire.decode_client(Wire.encode_client(row.packet)), ok(row.packet))
   end
 end
 

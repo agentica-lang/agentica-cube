@@ -9,9 +9,21 @@ SERVER_SIZES = {
   0: 131, 1: 1, 2: 1, 3: 1_028, 4: 7, 6: 8, 7: 74, 8: 10, 9: 7, 10: 5, 11: 4, 12: 2, 13: 66, 14: 65, 15: 2,
 }
 
-def encode_client(packet: Protocol.ClientPacket) -> Bytes
+struct ClientChat
+  unused: Int
+  text: String
+end
+
+enum ClientPacket
+  Identify(Protocol.Identification)
+  Edit(Protocol.BlockEdit)
+  Move(Protocol.ClientPose)
+  Say(ClientChat)
+end
+
+def encode_client(packet: ClientPacket) -> Bytes
   case packet
-    Protocol.ClientPacket.Identify(hello) ->
+    ClientPacket.Identify(hello) ->
       Bytes.concat([
         ubyte_bytes(0),
         ubyte_bytes(hello.version),
@@ -19,7 +31,7 @@ def encode_client(packet: Protocol.ClientPacket) -> Bytes
         Text.pack_text(""),
         ubyte_bytes(0),
       ])
-    Protocol.ClientPacket.Edit(edit) ->
+    ClientPacket.Edit(edit) ->
       Bytes.concat([
         ubyte_bytes(5),
         short_bytes(edit.x),
@@ -28,7 +40,7 @@ def encode_client(packet: Protocol.ClientPacket) -> Bytes
         ubyte_bytes(edit.mode),
         ubyte_bytes(edit.block),
       ])
-    Protocol.ClientPacket.Move(pose) ->
+    ClientPacket.Move(pose) ->
       Bytes.concat([
         ubyte_bytes(8),
         ubyte_bytes(pose.id),
@@ -38,8 +50,17 @@ def encode_client(packet: Protocol.ClientPacket) -> Bytes
         ubyte_bytes(pose.yaw),
         ubyte_bytes(pose.pitch),
       ])
-    Protocol.ClientPacket.Say(chat) ->
-      Bytes.concat([ubyte_bytes(13), ubyte_bytes(chat.unused), Text.pack_text(chat.text)])
+    ClientPacket.Say(chat) -> Bytes.concat([ubyte_bytes(13), ubyte_bytes(chat.unused), Text.pack_text(chat.text)])
+  end
+end
+
+## What the server's decoders make of a client packet, put back in the packet that was encoded.
+def decode_client(frame: Bytes) -> Result[ClientPacket]
+  case frame[0]
+    0 -> ok(ClientPacket.Identify(try Protocol.decode_identification(frame)))
+    5 -> ok(ClientPacket.Edit(Protocol.decode_edit(frame)))
+    8 -> ok(ClientPacket.Move(Protocol.decode_pose(frame)))
+    _ -> ok(ClientPacket.Say(ClientChat(unused: read_ubyte(frame, 1), text: Protocol.decode_chat(frame))))
   end
 end
 

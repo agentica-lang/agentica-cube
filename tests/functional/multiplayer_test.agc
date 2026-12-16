@@ -1,6 +1,6 @@
 import Net from "../../src/net/net"
 import {joined, read_frame, send, start} from "../support/client"
-import {hex, padded_text} from "../support/hex"
+import {hex, notice, padded_text} from "../support/hex"
 
 def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length", "6"]
 
@@ -22,6 +22,7 @@ def test_two_players_see_each_other_spawn_move_and_leave_and_a_new_one_gets_the_
   ann = try joined(server, "Ann")
   bob = try joined(server, "Bob")
   try Test.eq(read_frame(ann), ok(spawned("01", "Bob")))
+  try Test.eq(read_frame(ann), ok(notice("Bob joined")))
   try Test.eq(read_frame(bob), ok(spawned("00", "Ann")))
   try send(bob, pose("00 40"))
   try Test.eq(read_frame(ann), ok(teleport("01", "00 40")))
@@ -30,8 +31,10 @@ def test_two_players_see_each_other_spawn_move_and_leave_and_a_new_one_gets_the_
   try Test.eq(read_frame(bob), ok(teleport("00", "00 30")))
   TCP.close(bob)
   try Test.eq(read_frame(ann), ok(hex("0c 01")))
+  try Test.eq(read_frame(ann), ok(notice("Bob left")))
   cid = try joined(server, "Cid")
   try Test.eq(read_frame(ann), ok(spawned("01", "Cid")))
+  try Test.eq(read_frame(ann), ok(notice("Cid joined")))
   try Test.eq(read_frame(cid), ok(spawned("00", "Ann", "00 30")))
   Net.stop(server)
 end
@@ -41,6 +44,7 @@ def test_a_block_changed_by_a_player_reaches_the_others_once_and_a_refused_edit_
   ann = try joined(server, "Ann")
   bob = try joined(server, "Bob")
   try Test.eq(read_frame(ann), ok(spawned("01", "Bob")))
+  try Test.eq(read_frame(ann), ok(notice("Bob joined")))
   try Test.eq(read_frame(bob), ok(spawned("00", "Ann")))
   try send(ann, place("07"))
   try Test.eq(read_frame(ann), ok(block("07")))

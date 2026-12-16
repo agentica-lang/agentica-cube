@@ -1,6 +1,6 @@
 import Crowds from "../../../src/app/crowd"
 import Players from "../../../src/players/players"
-import {hex, padded_text} from "../../support/hex"
+import {hex, notice, padded_text, said} from "../../support/hex"
 
 def pose(x: Int) -> Players.Pose = Players.Pose(x: x, y: 211, z: 112, yaw: 1, pitch: 2)
 
@@ -46,7 +46,14 @@ def test_a_player_that_is_ready_is_shown_to_the_others_and_gets_them() -> Result
   crowd = try shown(1)
   joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
   update = Crowds.ready(joined, 2)
-  try Test.eq(update.deliveries, [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 50"))])
+  try Test.eq(
+    update.deliveries,
+    [
+      to(2, notice("Bob joined") + spawned("00", "Ann", "00 50")),
+      to(1, spawned("01", "Bob", "00 50") + notice("Bob joined")),
+    ],
+  )
+
   Test.eq(Crowds.ready(update.crowd, 2).deliveries, [])
 end
 
@@ -55,17 +62,23 @@ def test_the_others_are_seen_at_their_current_pose() -> Result[Void]
   joined = (try Crowds.join(crowd, 2, "Bob", pose(80))).crowd
   Test.eq(
     Crowds.ready(joined, 2).deliveries,
-    [to(2, spawned("00", "Ann", "00 28")), to(1, spawned("01", "Bob", "00 50"))],
+    [
+      to(2, notice("Bob joined") + spawned("00", "Ann", "00 28")),
+      to(1, spawned("01", "Bob", "00 50") + notice("Bob joined")),
+    ],
   )
 end
 
 def test_two_players_that_load_together_are_shown_when_the_second_is_ready() -> Result[Void]
   crowd = try loading(2)
   first = Crowds.ready(crowd, 1)
-  try Test.eq(first.deliveries, [])
+  try Test.eq(first.deliveries, [to(1, notice("Ann joined"))])
   Test.eq(
     Crowds.ready(first.crowd, 2).deliveries,
-    [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 50"))],
+    [
+      to(2, notice("Bob joined") + spawned("00", "Ann", "00 50")),
+      to(1, spawned("01", "Bob", "00 50") + notice("Bob joined")),
+    ],
   )
 end
 
@@ -75,7 +88,7 @@ def test_a_block_change_goes_to_the_players_that_are_ready_and_waits_for_the_loa
   try Test.eq(update.deliveries, [to(1, block("07"))])
   Test.eq(
     Crowds.ready(update.crowd, 2).deliveries.map { |delivery| delivery.bytes }[0],
-    block("07") + spawned("00", "Ann", "00 50"),
+    notice("Bob joined") + block("07") + spawned("00", "Ann", "00 50"),
   )
 end
 
@@ -86,7 +99,7 @@ def test_what_waits_for_a_loading_player_comes_in_order_before_the_others() -> R
   crowd = Crowds.broadcast(crowd, block("07")).crowd
   Test.eq(
     Crowds.ready(crowd, 2).deliveries[0],
-    to(2, block("07") + block("08") + block("07") + spawned("00", "Ann", "00 50")),
+    to(2, notice("Bob joined") + block("07") + block("08") + block("07") + spawned("00", "Ann", "00 50")),
   )
 end
 
@@ -99,7 +112,7 @@ def test_a_player_that_leaves_is_despawned_for_the_players_that_are_ready_only()
   crowd = Crowds.ready(try loading(3), 2).crowd
   crowd = Crowds.ready(crowd, 1).crowd
   update = Crowds.leave(crowd, 1)
-  try Test.eq(update.deliveries, [to(2, hex("0c 00"))])
+  try Test.eq(update.deliveries, [to(2, hex("0c 00") + notice("Ann left"))])
   Test.eq(Players.count(Crowds.roster(update.crowd)), 2)
 end
 
@@ -117,8 +130,14 @@ def test_a_despawn_goes_out_before_the_spawn_that_reuses_its_id() -> Result[Void
   again = try Crowds.join(left.crowd, 3, "Cid", pose(80))
   try Test.eq(again.id, 0)
   arrived = Crowds.ready(again.crowd, 3)
-  try Test.eq(left.deliveries, [to(2, hex("0c 00"))])
-  Test.eq(arrived.deliveries, [to(3, spawned("01", "Bob", "00 50")), to(2, spawned("00", "Cid", "00 50"))])
+  try Test.eq(left.deliveries, [to(2, hex("0c 00") + notice("Ann left"))])
+  Test.eq(
+    arrived.deliveries,
+    [
+      to(3, notice("Cid joined") + spawned("01", "Bob", "00 50")),
+      to(2, spawned("00", "Cid", "00 50") + notice("Cid joined")),
+    ],
+  )
 end
 
 def test_a_tick_without_a_move_sends_nothing() -> Result[Void] = Test.eq(Crowds.tick(try shown(3)).deliveries, [])
@@ -150,7 +169,10 @@ def test_a_player_that_loads_gets_no_pose_while_one_that_is_shown_moves() -> Res
   try Test.eq(Crowds.tick(crowd).deliveries, [])
   Test.eq(
     Crowds.ready(crowd, 2).deliveries,
-    [to(2, spawned("00", "Ann", "00 28")), to(1, spawned("01", "Bob", "00 50"))],
+    [
+      to(2, notice("Bob joined") + spawned("00", "Ann", "00 28")),
+      to(1, spawned("01", "Bob", "00 50") + notice("Bob joined")),
+    ],
   )
 end
 
@@ -159,4 +181,30 @@ def test_a_player_that_left_before_the_tick_is_not_sent() -> Result[Void]
   left = Crowds.leave(crowd, 2)
   try Test.eq(Crowds.tick(left.crowd).deliveries, [])
   Test.eq(Crowds.tick(Crowds.move(left.crowd, 2, pose(5))).deliveries, [])
+end
+
+def test_a_line_goes_to_every_player_that_is_shown_the_sender_included() -> Result[Void]
+  crowd = Crowds.ready(try loading(3), 1).crowd
+  crowd = Crowds.ready(crowd, 2).crowd
+  Test.eq(Crowds.say(crowd, 2, "hello").deliveries, [to(1, said("01", "Bob: hello")), to(2, said("01", "Bob: hello"))])
+end
+
+def test_a_player_that_loads_misses_a_line_and_it_is_not_kept_for_it() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  update = Crowds.say(crowd, 1, "hello")
+  try Test.eq(update.deliveries, [to(1, said("00", "Ann: hello"))])
+  Test.eq(Crowds.ready(update.crowd, 2).deliveries[0], to(2, notice("Bob joined") + spawned("00", "Ann", "00 50")))
+end
+
+def test_a_long_line_is_two_packets_in_one_delivery_and_an_empty_one_nothing() -> Result[Void]
+  crowd = try shown(1)
+  try Test.eq(Crowds.say(crowd, 1, "a" * 64).deliveries, [to(1, said("00", "Ann: " + "a" * 59) + said("00", "aaaaa"))])
+  try Test.eq(Crowds.say(crowd, 1, " &c ").deliveries, [])
+  Test.eq(Crowds.say(crowd, 9, "hello").deliveries, [])
+end
+
+def test_a_player_that_was_never_shown_leaves_without_a_notice_and_one_that_was_gets_none_for_itself() -> Result[Void]
+  crowd = Crowds.ready(try loading(2), 1).crowd
+  try Test.eq(Crowds.leave(crowd, 2).deliveries, [])
+  Test.eq(Crowds.leave(crowd, 1).deliveries, [])
 end

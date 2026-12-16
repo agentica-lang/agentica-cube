@@ -88,11 +88,10 @@ Where the sources disagree:
 Goal: ClassiCube connects, the two identification packets are exchanged, and the server ends the session with a
 readable reason.
 
-- Includes: the project skeleton (manifest, Makefile with `check`, `fmt-check`, `test`, `coupling`); the listener on a
-  configurable address (default `127.0.0.1:25565`, port 0 for tests), which is `dock` (one task per connection; no
-  listener of our own); the incremental frame
-  reader (a packet may arrive in pieces or several at once); decoding of 0x00; encoding of 0x00, 0x0e, 0x01; the
-  checks of the version, of the name and of the handshake deadline; the connection limit.
+- Includes: the project skeleton (manifest, Makefile); the listener on a configurable address (default
+  `127.0.0.1:25565`, port 0 for tests), which is `dock` (one task per connection; no listener of our own); the
+  incremental frame reader (a packet may arrive in pieces or several at once); decoding of 0x00; encoding of 0x00,
+  0x0e, 0x01; the checks of the version, of the name and of the handshake deadline; the connection limit.
 - Leaves out: the level, other packets, players, chat.
 - Packets: 0x00 both ways, 0x0e, 0x01.
 - Automated: a TCP client on port 0 sends the 131-byte vector and gets the 131-byte reply with padded name and MOTD,
@@ -103,27 +102,22 @@ readable reason.
 - Manual: ClassiCube, Direct Connect, `127.0.0.1:25565`, any name, empty mppass, shows the server's reason text.
 - Risks: the last identification byte is 0x42 from ClassiCube and unused otherwise: it must be ignored, not
   rejected. Only version 7 is accepted (ClassiCube's own comment says version 5 sends 130 bytes).
-- Open: the name rule (letters, digits and `_`, 1 to 16, unique ignoring case, is the proposal; is `.` allowed?);
-  the server name and MOTD; the default limits (handshake deadline, connections in total).
 - Done: the name rule is `[A-Za-z0-9_]{1,16}` (uniqueness comes with the roster, phase 3). The defaults are a
   handshake deadline of 10 seconds, 200 connections in total (no limit per address); the name is `minecraft-classic`.
   The reason sent after a valid identification is "no world yet". The manual check with ClassiCube is not done.
 - Design: dock owns the listener, the sockets (closed once when the handler ends) and the live connections
   (`max_connections`, `Dock.stats`); the handler and its helper task use a socket only through `Dock.recv`, `Dock.send`
   and `Dock.close`. A client's rate buckets belong to its connection task.
-- Rules that hold from here: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an
-  unknown id cannot be skipped and ends the connection; the pending buffer never exceeds one read plus one packet; the
-  handshake has a deadline for the whole identification, then an idle limit; the version must be 7, the name must pass
-  the rule, the key is ignored and never logged; players at most 127 (ids 0 to 126).
 
 ## Phase 2: generate and send a flat world
 
 Goal: the client loads a flat level and stands on it.
 
 - Includes: the `world` context (blocks, level, flat generator, default 256 x 64 x 256); the level stream (length
-  prefix, gzip, chunks of 1024 bytes, percent); the sequence 0x02, 0x03 repeated, 0x04, then the spawn of the
-  player itself (0x07 with id 255 at the spawn point); a ping every few seconds so the client never hits its 30
-  seconds; decoding of 0x05, 0x08 and 0x0d so the stream stays in step (their content is ignored for now).
+  prefix, gzip, chunks of 1024 bytes, percent); the sequence 0x02, 0x03 repeated, 0x04, then the spawn of the player
+  itself (0x07 with id 255 at the spawn point); a ping every few seconds so the client never hits its 30 seconds; an
+  idle limit for a client that sends nothing after the handshake; decoding of 0x05, 0x08 and 0x0d so the stream stays
+  in step (their content is ignored for now).
 - Leaves out: any effect of what the client sends; other players.
 - Packets: 0x02, 0x03, 0x04, 0x07, 0x01; 0x05, 0x08, 0x0d decoded only.
 - Automated: a client reads packets to 0x04, joins the chunk data by the length fields, gunzips it and checks the
@@ -222,6 +216,8 @@ Goal: players talk to each other.
 
 - Includes: 0x0d from the client; cleaning of the text (printable ASCII); lines of at most 64 characters, long text
   split; broadcast with the sender's id; notices for join and leave with id 255; a limit on messages per second.
+- Design: chat is a module of `players`, not a context: no state, two small functions. It becomes a context with
+  commands, channels or history.
 - Leaves out: commands, private messages, history.
 - Packets: 0x0d both ways.
 - Automated: A says "hello" and B receives the 66-byte packet with `A: hello` padded; a long message arrives as
@@ -240,11 +236,13 @@ Goal: the level survives a restart.
 - Includes: the `Store` port with the memory and file adapters; the file format (header, then the blocks, gzip);
   loading at start (refusing a corrupt file, never overwriting it); autosave when the level changed; save on
   shutdown after the room stopped; atomic replace; the signal handling in `main`.
-- Design: the saver task owns the file and takes the immutable snapshot, so a 4 MiB write never runs in the room.
-  Saving writes a temporary file, syncs it and renames it over the old one with `Path.replace`, so a crash leaves the
-  old file or the new one. Shutdown (a signal from `System.subscribe`): `Dock.stop` stops accepting and closes the
-  sockets of the helpers, which ends them; the room sends a disconnect packet to every client and `Actor.stop` lets it
-  finish its inbox; the saver saves the last snapshot; the process exits. The same path runs in tests through `stop`.
+- Design: `Store` is a struct of load and save functions in `world`, with the adapters in `storage`; it has no rules of
+  its own, so it is not a context. The saver task owns the file and takes the immutable snapshot, so a 4 MiB write
+  never runs in the room. Saving writes a temporary file, syncs it and renames it over the old one with `Path.replace`,
+  so a crash leaves the old file or the new one. Shutdown (a signal from `System.subscribe`): the room sends a
+  disconnect packet to every client; `Dock.stop` stops accepting, writes what is queued within its `grace_ms` and
+  closes the sockets; `Actor.stop` lets the room finish its inbox; the saver saves the last snapshot; the process
+  exits. The same path runs in tests through `stop`.
 - Leaves out: several worlds, backups, import of other formats.
 - Automated: the level round trip through both adapters; a server stopped and started again over the same folder
   serves an edited block; a store that fails leaves the previous file intact and the server running; a corrupt file

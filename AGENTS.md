@@ -38,6 +38,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ## Files
 
 ```text
+README.md, ROADMAP.md           what the project is; the phases, the wire facts and the packet table
 agentica.toml, agentica.lock   manifest (Agentica version, dock, [style]) and the lock of the packages
 Makefile                       install, check, fmt-check, test, coverage, coupling, run
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
@@ -85,14 +86,9 @@ them into a running server; adapters hold all I/O.
 
 - `protocol` knows no game rule; `world` and `players` know no packet. `net` translates between them in a few lines.
   Rejected: packets that carry domain types, which make every wire change a domain change.
-- Chat is a module of `players`, not a context: no state, two small functions. It becomes a context with commands,
-  channels or history.
-- Persistence is a port in `world` plus a `storage` adapter, not a context: no rules of its own. Rejected: a
-  `persistence` context that would hold one file.
 - No `session` context: connection state is a task's local variables; the shared part is the roster.
-- Ports only where something varies: the `Store` (a struct of load and save functions; memory and file adapters) and
-  the clock (a function passed in, so tests set time). TCP is not behind a port: nothing else speaks this protocol and
-  tests use real sockets.
+- Ports only where something varies, such as the clock (a function passed in, so tests set time). TCP is not behind a
+  port: nothing else speaks this protocol and tests use real sockets.
 - `app` imports `protocol`, so the room encodes a broadcast once and sends the same bytes to everyone. Rejected: the
   room sending domain events and each writer encoding them. This is the one place where the application knows the
   wire; a second wire format would change it.

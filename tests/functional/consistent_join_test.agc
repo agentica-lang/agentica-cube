@@ -1,14 +1,16 @@
 import Net from "../../src/net/net"
 import Protocol from "../../src/protocol/protocol"
 import {read_short, ubyte_bytes} from "../../src/protocol/numbers"
-import {connect, identify_as, joined, read_frame, read_join, send, start, tasks_back_to?} from "../support/client"
+import {
+  connect, identify_as, joined, players_online?, read_frame, read_join, send, start, tasks_back_to?,
+} from "../support/client"
 import {hex} from "../support/hex"
 import {encode_client, level_stream} from "../support/wire"
 
 WIDTH = 256
-CELLS = 100
-MAX_BATCHES = 200
-BATCH = 20
+CELLS = 20
+MAX_BATCHES = 100
+BATCH = 5
 
 struct Builder
   socket: TCP.Socket
@@ -33,8 +35,8 @@ def last_edit() -> Protocol.BlockEdit = Protocol.BlockEdit(x: 255, y: 63, z: 255
 
 def packet(edit: Protocol.BlockEdit) -> Bytes = encode_client(Protocol.ClientPacket.Edit(edit))
 
-# Edits without pause until the joining player has its level: a batch, then its answers, which keep the pace of the
-# room. The last edit is sent in any case.
+# Edits without pause until the joining player has a change after its level: a batch, then its answers, which keep the
+# pace of the room. The last edit is sent in any case. The bound keeps the test within the step budget of a test file.
 def build(builder: Builder) -> Result[Void]
   batches = 0
   while batches < MAX_BATCHES and not builder.stop.closed?
@@ -84,19 +86,20 @@ def with_changes(blocks: Bytes, changes: Map[Int, Int]) -> Bytes
   Bytes.concat(pieces.push(blocks.drop(from)))
 end
 
-# Reads the packets of a join and what follows until the last edit arrives.
-def levels_until_last_edit(socket: TCP.Socket, stop: Channel[Bool]) -> Result[Bytes]
+# Reads the packets of a join and what follows until the last edit arrives: the level with the changes applied, and
+# how many positions changed after the level (the last edit is one).
+def levels_until_last_edit(socket: TCP.Socket, stop: Channel[Bool]) -> Result[Seen]
   state = Seen(chunks: [], has_level: false, changes: {})
   frame = "".bytes
   while frame != last_edit_frame()
     frame = try read_frame(socket)
     state = seen(state, frame)
-    if frame[0] == 7 and frame[1] == 255
+    if state.has_level and frame[0] == 6
       stop.close
     end
   end
 
-  ok(with_changes((try level_stream(state.chunks)).drop(4), state.changes))
+  ok(state)
 end
 
 def last_edit_frame() -> Bytes = hex("06 00 ff 00 3f 00 ff 31")
@@ -106,12 +109,16 @@ def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_roo
   server = start(["--packet-rate", "1000000"])
   ann = try joined(server, "Ann")
   stop: Channel[Bool] = Channel.new()
-  builder = Task.spawn(&build, Builder(socket: ann, stop: stop))
   bob = connect(server)
   try send(bob, identify_as("Bob"))
-  level = try levels_until_last_edit(bob, stop)
+  # Every edit of the builder comes after the join of Bob, so Bob gets some after its level whatever the timing.
+  try Test.assert(players_online?(server, 2), "Bob is in the room")
+  builder = Task.spawn(&build, Builder(socket: ann, stop: stop))
+  state = try levels_until_last_edit(bob, stop)
   try Test.assert(Task.await(builder).ok?, "the builder sent every edit")
+  try Test.assert(state.changes.size > 1, "Bob got a change after its level besides the last edit")
   room = try level_stream(try read_join(try join_again(server)))
+  level = with_changes((try level_stream(state.chunks)).drop(4), state.changes)
   try Test.assert(level == room.drop(4), "the level of the player is the level of the room")
   try Net.stop(server)
   Test.assert(tasks_back_to?(before), "no task is left")

@@ -18,6 +18,12 @@ struct Crowd
   moved: Set[Int]
 end
 
+## The pose packet of a player that moved, and the connection it came from.
+struct Mover
+  conn: Int
+  packet: Bytes
+end
+
 ## The crowd after an event, and what the event sends.
 struct Update
   crowd: Crowd
@@ -67,14 +73,11 @@ def leave(crowd: Crowd, conn: Int) -> Update
   end
 end
 
-## A pose is shown at the next tick, and only for a player that is shown.
+## A pose is shown at the next tick; a player that has left is not in the roster, and its pose is ignored.
 def move(crowd: Crowd, conn: Int, pose: Players.Pose) -> Crowd
   return crowd if Players.find(crowd.roster, conn).none?
 
-  moved = crowd.with(roster: Players.move(crowd.roster, conn, pose))
-  return moved if crowd.loading.key?(conn)
-
-  moved.with(moved: crowd.moved.add(conn))
+  crowd.with(roster: Players.move(crowd.roster, conn, pose), moved: crowd.moved.add(conn))
 end
 
 ## A packet for every player that is shown, and kept for every player that is loading.
@@ -83,13 +86,9 @@ def broadcast(crowd: Crowd, packet: Bytes) -> Update
   Update(crowd: crowd.with(loading: kept), deliveries: to_shown(crowd, packet))
 end
 
-## A packet for one player only, kept for it while it is loading.
+## A packet for one player only.
 def answer(crowd: Crowd, conn: Int, packet: Bytes) -> Update
-  if crowd.loading.key?(conn)
-    Update(crowd: crowd.with(loading: keep(crowd.loading, conn, packet)), deliveries: [])
-  else
-    Update(crowd: crowd, deliveries: [Delivery(conn: conn, bytes: packet)])
-  end
+  Update(crowd: crowd, deliveries: [Delivery(conn: conn, bytes: packet)])
 end
 
 ## One send for each player that is shown: the latest pose of each other player that moved since the last tick.
@@ -98,8 +97,8 @@ def tick(crowd: Crowd) -> Update
 
   everyone = shown(crowd)
   movers = everyone.select { |player| crowd.moved.include?(player.conn) }
-  poses = movers.map { |player| Delivery(conn: player.conn, bytes: pose_packet(player)) }
-  all = Bytes.concat(poses.map { |pose| pose.bytes })
+  poses = movers.map { |player| Mover(conn: player.conn, packet: pose_packet(player)) }
+  all = Bytes.concat(poses.map { |pose| pose.packet })
   deliveries = everyone.flat_map { |player| poses_for(crowd, player, poses, all) }
   Update(crowd: crowd.with(moved: Set.new([])), deliveries: deliveries)
 end
@@ -129,14 +128,15 @@ end
 def introduce(crowd: Crowd, conn: Int, kept: List[Bytes]) -> Update
   me = Players.find(crowd.roster, conn).unwrap!
   others = shown(crowd).select { |player| player.conn != conn }
+  here = spawn_packet(me)
   seen = kept + others.map { |player| spawn_packet(player) }
-  announced = others.map { |player| Delivery(conn: player.conn, bytes: spawn_packet(me)) }
+  announced = others.map { |player| Delivery(conn: player.conn, bytes: here) }
   Update(crowd: crowd, deliveries: deliver(conn, seen) + announced)
 end
 
-def poses_for(crowd: Crowd, player: Players.Player, poses: List[Delivery], all: Bytes) -> List[Delivery]
+def poses_for(crowd: Crowd, player: Players.Player, poses: List[Mover], all: Bytes) -> List[Delivery]
   if crowd.moved.include?(player.conn)
-    deliver(player.conn, poses.select { |pose| pose.conn != player.conn }.map { |pose| pose.bytes })
+    deliver(player.conn, poses.select { |pose| pose.conn != player.conn }.map { |pose| pose.packet })
   else
     [Delivery(conn: player.conn, bytes: all)]
   end

@@ -44,7 +44,7 @@ def session(conn: Dock.Conn, shared: Shared) -> Result[Void]
   opened = try identify(conn, shared.config.handshake_ms)
   name = try App.admit(opened.identification)
   Logger.info("identified", {"address": conn.peer, "name": name})
-  case try asked(App.Room.join(shared.room, conn.id, name) do |bytes| deliver(conn, bytes) end)
+  case try or_busy(App.Room.join(shared.room, conn.id, name) do |bytes| deliver(conn, bytes) end)
     App.Entry.Refused(reason) -> error(reason)
     App.Entry.Welcomed(welcome) -> play(Play(conn: conn, shared: shared, welcome: welcome), name, opened.frames)
   end
@@ -55,12 +55,11 @@ def deliver(conn: Dock.Conn, bytes: Bytes) -> Void
   _ = Dock.send(conn, bytes)
 end
 
-# A room that does not answer in time is busy: the client is told so, and the server goes on.
-def asked(answer: Result[App.Entry]) -> Result[App.Entry]
-  case answer
-    ok(entry) -> ok(entry)
-    error(_) -> error("server busy")
-  end
+# A room that does not answer or take a message in time is busy: the client is told so, and the server goes on.
+def or_busy[T](taken: Result[T]) -> Result[T]
+  return error("server busy") if not taken.ok?
+
+  taken
 end
 
 def play(play: Play, name: String, opened: Protocol.Frames) -> Result[Void]
@@ -78,20 +77,12 @@ def play(play: Play, name: String, opened: Protocol.Frames) -> Result[Void]
   sent = Dock.send(conn, hello + joined)
   return error("connection closed", kind: "net.closed") if not sent.ok?
 
-  try ready(play)
+  # The level is in dock's outbox: the room may show this player to the others and send it what came meanwhile.
+  try or_busy(App.Room.ready(play.shared.room, conn.id))
   pinger = Task.spawn do ping(conn, config.ping_ms) end
   ended = read_session(play, opened)
   Task.cancel(pinger)
   ended
-end
-
-# The level is in dock's outbox: the room may show this player to the others and send it what came meanwhile. A room
-# that does not take it in time is busy, as for an edit.
-def ready(play: Play) -> Result[Void]
-  case App.Room.ready(play.shared.room, play.conn.id)
-    ok(_) -> ok()
-    error(_) -> error("server busy")
-  end
 end
 
 # A failure of the socket has no reader to tell; a refusal is worded by our code and sent.
@@ -155,10 +146,7 @@ end
 # an edit that is dropped silently leaves its screen different from the world.
 def edit(play: Play, wire: Protocol.BlockEdit) -> Result[Void]
   request = App.Edit(x: wire.x, y: wire.y, z: wire.z, mode: wire.mode, block: wire.block)
-  case App.Room.edit(play.shared.room, play.conn.id, request)
-    ok(_) -> ok()
-    error(_) -> error("server busy")
-  end
+  or_busy(App.Room.edit(play.shared.room, play.conn.id, request))
 end
 
 def pose_of(wire: Protocol.ClientPose) -> App.Pose

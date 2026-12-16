@@ -21,7 +21,6 @@ def start(config: Config, clock: Fn[Int]) -> Result[Server]
     host: config.host,
     max_connections: config.max_connections,
     idle_ms: config.idle_ms,
-    max_outbox_bytes: config.max_outbox_bytes,
   )
 
   dock = Dock.on_close(options) do |conn| App.Room.leave(room, conn.id) end

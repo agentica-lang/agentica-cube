@@ -17,7 +17,6 @@ struct Config
   ping_ms: Int
   idle_ms: Int
   packet_rate: Int
-  max_outbox_bytes: Int
   tick_ms: Int
 end
 
@@ -37,7 +36,6 @@ def parse(args: List[String]) -> Result[Config]
     ping_ms: OP.int(parsed, "ping-ms"),
     idle_ms: OP.int(parsed, "idle-ms"),
     packet_rate: OP.int(parsed, "packet-rate"),
-    max_outbox_bytes: OP.int(parsed, "max-outbox-bytes"),
     tick_ms: TICK_MS,
   )
 
@@ -54,9 +52,6 @@ MAX_SIDE = 256
 MAX_PING_MS = 25_000
 MAX_PACKET_RATE = 1_000_000
 TICK_MS = 50
-# The limits of dock's outbox.
-MIN_OUTBOX_BYTES = 65
-MAX_OUTBOX_BYTES = 68_157_310
 PRINTABLE_64 = /^[ -~]{0,64}$/
 
 def parser() -> OP.Parser
@@ -90,14 +85,6 @@ def parser() -> OP.Parser
         min: some(1),
         max: some(MAX_PACKET_RATE),
         help: "packets a second a client may send, in a burst of as many",
-      ),
-      Opt(
-        name: "max-outbox-bytes",
-        kind: Kind.Int,
-        default: "8388608",
-        min: some(MIN_OUTBOX_BYTES),
-        max: some(MAX_OUTBOX_BYTES),
-        help: "bytes that may wait for a client before it is dropped",
       ),
     ],
   )

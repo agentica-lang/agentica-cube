@@ -223,11 +223,11 @@ Goal: several players see each other and the same level.
   the socket are `dock`'s (`Dock.send`): the room keeps one send function per connection and writes no outbox of our
   own.
 - Design, join: `join` is one room call that registers the connection and returns the level snapshot and the id. The
-  player is then loading: nothing from the room may reach it until the connection has handed the level to dock's
-  outbox (compression and the write run in the connection's task, off the room) and cast `ready`, which is never lost,
-  as an edit. The room keeps the block changes of a loading player, in order. On `ready` it sends them, then a 0x07
-  for each other player that is ready, at its current pose, in one `Dock.send`, and sends the 0x07 of this player to the
-  others that are ready. Poses are not kept for a loading player. A player that leaves while loading was never shown, so
+  player is then loading: nothing from the room may reach it until the connection has handed the level to dock's outbox
+  (compression and the write run in the connection's task, off the room) and cast `ready`, which is never lost, as an
+  edit. The room keeps the block changes of a loading player, in order. On `ready` it sends them, then a 0x07 for each
+  other player that is ready, at its current pose, in one `Dock.send`, and sends the 0x07 of this player to the others
+  that are ready. Poses are not kept for a loading player. A player that leaves while loading was never shown, so
   nobody gets its despawn. The room is one actor, so a despawn goes out before the spawn that reuses its id. Which
   packets go to whom is `app/crowd.agc`: pure, with the roster, the loading players and the movers, and it returns
   deliveries (bytes for a connection); the room only sends them. A broadcast is encoded once and the same bytes go to
@@ -243,24 +243,29 @@ Goal: several players see each other and the same level.
   kind Deadline, so no timer task and nothing in the inbox): each ready player gets one send with the latest pose of
   each other player that moved since the last tick, and none when nobody moved. Nobody gets its own pose back. The y is
   relayed as the client sent it (see the wire facts).
-- Slow client: dock's outbox has one cap in bytes (`max_outbox_bytes`, 8 MiB by default, `--max-outbox-bytes`),
-  counted per connection, not per message. A client that does not read is dropped (its socket closed) once more than
-  the cap waits, and a write that takes 5 seconds closes the socket; memory per client is bounded by the cap. The room
-  ignores a failed send and adds nothing of its own: `Dock.on_close` sends the leave, which despawns the player for the
-  rest. A crash of the room fails the server: a restart would leave connections that believe they are in a room that
-  is gone. Rejected: a supervisor that restarts the room.
+- Slow client: dock's outbox has one cap in bytes (`max_outbox_bytes`, 8 MiB by default, not an option here), counted
+  per connection, not per message. A client that does not read is dropped (its socket closed) once more than the cap
+  waits, and a write that takes 5 seconds closes the socket; memory per client is bounded by the cap. The room ignores
+  a failed send and adds nothing of its own: `Dock.on_close` sends the leave, which despawns the player for the rest;
+  the abrupt close of the multiplayer test covers that path. The drop itself is dock's behaviour and is not tested
+  here: the system takes about a megabyte for a client that does not read before dock's writer blocks, so a test needs
+  about 100,000 edits. It was checked by hand: 5 clients that never read were dropped with the default cap, and the
+  edits of the others took 2 ms at most. A crash of the room fails the server: a restart would leave connections that
+  believe they are in a room that is gone. Rejected: a supervisor that restarts the room.
 - Leaves out: chat.
 - Packets: 0x07, 0x0c, 0x06, 0x08.
 - Automated: unit tests of the crowd (loading and ready, the order of what was kept, a leave while loading, a reused
-  id, a refused edit, a tick with none, one and several movers, nobody gets its own pose) and of the room; over real
-  TCP, two clients see each other spawn, move and leave (and the freed id is reused), a block changed by A reaches B
-  once and a refused edit only A; B joins while A builds without pause, applies the 0x06 it receives to the level it
-  got, and ends equal to the level of the room (the consistent join test); a client that never reads, with a tiny cap,
-  is dropped and the others go on. The last one needs about 100,000 edits, since the system takes about a megabyte for
-  a client that does not read before the writer blocks, so `make test` and `make coverage` raise the step budget.
-- Manual: two ClassiCube windows with two names see each other walk and build. To do by hand.
+  id, a refused edit, a tick with none, one and several movers, nobody gets its own pose, no pose for a player that
+  loads) and of the room; over real TCP, two clients see each other spawn, move and leave (and the freed id is reused),
+  a block changed by A reaches B once and a refused edit only A; B joins while A builds without pause, applies the
+  0x06 it receives to the level it got, and ends equal to the level of the room (the consistent join test: A starts
+  after the room has B, so B gets changes after its level whatever the timing, and the test asserts it).
+- Manual, done with two ClassiCube 1.4.0 clients: each appears to the other, walks on the ground with its name over
+  it, looks around, places a block that the other sees, and disappears when it leaves.
 - Risks: the room keeps what a loading player must get, without a bound, until the connection says `ready` or the
-  connection ends (`on_close` drops the entry): the time is the compression of the level, 25 ms by default.
+  connection ends (`on_close` drops the entry): the time is the compression of the level, 25 ms by default. With a
+  `--packet-rate` raised far above the default, a full inbox drops poses, and a client that does not repeat them is
+  shown at its old pose.
 - Done: a pose is shown 50 ms later at most. 100 clients that each sent 20 poses a second for 10 seconds were all kept,
   none dropped; the room's inbox was empty in all samples of 100 ms but three, and a call to the room took 2 ms at most
   (352 ms during the join storm of 100 level compressions); the server used about 0.3 core while they moved,

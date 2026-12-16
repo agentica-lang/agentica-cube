@@ -112,6 +112,16 @@ def tasks_back_to?(before: Int) -> Bool
   Task.pending_count() <= before
 end
 
+## Polls until the room has this many players; whether it came before the deadline.
+def players_online?(server: Net.Server, count: Int) -> Bool
+  deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
+  while Players.count(App.Room.roster(server.room).unwrap!) != count and Time.monotonic_ms() < deadline
+    Task.sleep(5)
+  end
+
+  Players.count(App.Room.roster(server.room).unwrap!) == count
+end
+
 ## Polls until the only player of the room has this x; whether it came before the deadline.
 def only_player_at_x?(server: Net.Server, x: Int) -> Bool
   deadline = Time.monotonic_ms() + READ_TIMEOUT_MS

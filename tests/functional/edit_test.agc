@@ -1,16 +1,9 @@
 import Net from "../../src/net/net"
-import {connect, identify_as, read_frame, read_join, send, start} from "../support/client"
+import {connect, identify_as, joined, read_frame, read_join, send, start} from "../support/client"
 import {level_stream} from "../support/wire"
 import {hex} from "../support/hex"
 
 def small_level() -> List[String] = ["--width", "4", "--height", "10", "--length", "6"]
-
-def joined(server: Net.Server, name: String) -> Result[TCP.Socket]
-  client = connect(server)
-  try send(client, identify_as(name))
-  try read_join(client)
-  ok(client)
-end
 
 def test_a_place_is_answered_and_a_player_that_joins_later_gets_it_in_its_level() -> Result[Void]
   server = start(small_level())

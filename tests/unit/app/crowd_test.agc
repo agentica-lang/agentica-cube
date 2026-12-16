@@ -90,12 +90,9 @@ def test_what_waits_for_a_loading_player_comes_in_order_before_the_others() -> R
   )
 end
 
-def test_an_answer_goes_to_its_player_only_and_waits_while_it_loads() -> Result[Void]
-  crowd = Crowds.ready(try loading(2), 1).crowd
-  try Test.eq(Crowds.answer(crowd, 1, block("07")).deliveries, [to(1, block("07"))])
-  waiting = Crowds.answer(crowd, 2, block("09"))
-  try Test.eq(waiting.deliveries, [])
-  Test.eq(Crowds.ready(waiting.crowd, 2).deliveries[0], to(2, block("09") + spawned("00", "Ann", "00 50")))
+def test_an_answer_goes_to_its_player_only() -> Result[Void]
+  crowd = try shown(2)
+  Test.eq(Crowds.answer(crowd, 2, block("07")).deliveries, [to(2, block("07"))])
 end
 
 def test_a_player_that_leaves_is_despawned_for_the_players_that_are_ready_only() -> Result[Void]
@@ -148,12 +145,12 @@ def test_several_movers_make_one_send_each_and_nobody_gets_its_own_pose() -> Res
   Test.eq(update.deliveries[2].bytes, moved("00", "00 0a") + moved("01", "00 14"))
 end
 
-def test_a_loading_player_is_in_no_batch_and_its_pose_waits_for_its_spawn() -> Result[Void]
-  crowd = Crowds.move(Crowds.ready(try loading(2), 1).crowd, 2, pose(40))
+def test_a_player_that_loads_gets_no_pose_while_one_that_is_shown_moves() -> Result[Void]
+  crowd = Crowds.move(Crowds.ready(try loading(2), 1).crowd, 1, pose(40))
   try Test.eq(Crowds.tick(crowd).deliveries, [])
   Test.eq(
     Crowds.ready(crowd, 2).deliveries,
-    [to(2, spawned("00", "Ann", "00 50")), to(1, spawned("01", "Bob", "00 28"))],
+    [to(2, spawned("00", "Ann", "00 28")), to(1, spawned("01", "Bob", "00 50"))],
   )
 end
 

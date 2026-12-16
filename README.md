@@ -32,7 +32,7 @@ grass at its middle and stays connected while it is idle. The name must be free 
 client's position and sends it back to the spawn when it goes more than 128 blocks outside the level; blocks 1 to 49
 can be placed and any block broken except the bottom layer, and the server puts back a refused one. Players see each
 other appear, move (the poses go out 20 times a second) and leave, and every change of a block reaches all of them;
-a client that stops reading is dropped (`--max-outbox-bytes`). Chat has no effect yet. The first four phases were
+a client that stops reading is dropped by dock. Chat has no effect yet. The first four phases were
 checked with ClassiCube 1.4.0 (what is left is in [ROADMAP.md](ROADMAP.md)) and all of them, in the tests, with
 hand-written bytes.
 

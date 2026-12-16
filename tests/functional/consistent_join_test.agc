@@ -3,7 +3,7 @@ import Net from "../../src/net/net"
 import Protocol from "../../src/protocol/protocol"
 import {read_short, ubyte_bytes} from "../../src/protocol/numbers"
 import {
-  connect, identify_as, joined, players_online?, read_frame, read_join, send, start, tasks_back_to?,
+  connect, identify_as, players_online?, read_arrival, read_frame, read_join, send, start, tasks_back_to?,
 } from "../support/client"
 import {hex} from "../support/hex"
 import {encode_client, level_stream, ClientPacket} from "../support/wire"
@@ -11,6 +11,7 @@ import {encode_client, level_stream, ClientPacket} from "../support/wire"
 WIDTH = 256
 CELLS = 20
 MAX_BATCHES = 100
+MAX_PROBES = 100
 BATCH = 5
 BUILD_Y = 6
 WARM = Snapshots.LIMIT + 1
@@ -36,7 +37,7 @@ end
 
 # A block of its own for each of the first edits, which the room keeps as changes since its snapshot until there are
 # enough for a new one.
-def warm(n: Int) -> Protocol.BlockEdit = Protocol.BlockEdit(x: n % WIDTH, y: 5, z: n / WIDTH, mode: 1, block: 1)
+def warm(n: Int) -> Protocol.BlockEdit = Protocol.BlockEdit(x: n % WIDTH, y: 5, z: n / WIDTH, mode: 1, block: 7)
 
 def last_edit() -> Protocol.BlockEdit = Protocol.BlockEdit(x: 255, y: 63, z: 255, mode: 1, block: 49)
 
@@ -116,7 +117,9 @@ def last_edit_frame() -> Bytes = hex("06 00 ff 00 3f 00 ff 31")
 def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_room() -> Result[Void]
   before = Task.pending_count()
   server = start(["--packet-rate", "1000000"])
-  ann = try joined(server, "Ann")
+  ann = connect(server)
+  try send(ann, identify_as("Ann"))
+  first = try level_stream(try read_arrival(ann))
   stop: Channel[Bool] = Channel.new()
   # The room has to build a new snapshot as Bob joins: its level is the old one and the changes since, or the new one.
   try send(ann, Bytes.concat((0...WARM).map { |n| packet(warm(n)) }))
@@ -128,27 +131,36 @@ def test_a_player_that_joins_while_another_builds_ends_with_the_level_of_the_roo
   state = try levels_until_last_edit(bob, stop)
   try Test.assert(Task.await(builder).ok?, "the builder sent every edit")
   try Test.assert(state.changes.size > 1, "Bob got a change after its level besides the last edit")
-  room = try join_again(server)
+  room = try join_renewed(server, first)
   level = with_changes((try level_stream(state.chunks)).drop(4), state.changes)
   try Test.assert(level == room, "the level of the player is the level of the room")
   try Net.stop(server)
   Test.assert(tasks_back_to?(before), "no task is left")
 end
 
-# The level of a player that joins now, with the changes that follow it: they end when it is shown the player Ann.
-def join_again(server: Net.Server) -> Result[Bytes]
-  client = connect(server)
-  try send(client, identify_as("Cid"))
-  state = Seen(chunks: [], has_level: false, changes: {})
-  for frame in try read_join(client)
-    state = seen(state, frame)
-  end
+# The level of a player that joins when the room has a new snapshot, with the changes that follow it: they end when it
+# is shown the player Ann. A player that gets the level of the first join, the snapshot of the start, is not it.
+def join_renewed(server: Net.Server, first: Bytes) -> Result[Bytes]
+  for probe in 0...MAX_PROBES
+    client = connect(server)
+    try send(client, identify_as("Cid#{probe}"))
+    frames = try read_join(client)
+    stream = try level_stream(frames)
+    next if stream == first
 
-  frame = try read_frame(client)
-  while frame[0] != 7
-    state = seen(state, frame)
+    state = Seen(chunks: [], has_level: false, changes: {})
+    for frame in frames
+      state = seen(state, frame)
+    end
+
     frame = try read_frame(client)
+    while frame[0] != 7
+      state = seen(state, frame)
+      frame = try read_frame(client)
+    end
+
+    return ok(with_changes(stream.drop(4), state.changes))
   end
 
-  ok(with_changes((try level_stream(state.chunks)).drop(4), state.changes))
+  error("the snapshot was not renewed")
 end

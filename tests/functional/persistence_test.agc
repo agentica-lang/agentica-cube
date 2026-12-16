@@ -1,8 +1,8 @@
 import Net from "../../src/net/net"
 import Storage from "../../src/storage/storage"
 import {
-  closes_with, connect, identify_as, joined, read_frame, read_join, send, start_over, try_start, wait_for_log,
-  with_log,
+  closes_with, connect, identify_as, joined, read_frame, read_join, read_until, send, start_over, try_start,
+  wait_for_log, with_log,
 } from "../support/client"
 import {within} from "../support/folder"
 import Memory from "../support/memory_store"
@@ -121,15 +121,6 @@ def test_a_saver_that_crashed_ends_the_server_and_the_stop_says_so_and_closes_th
     Await.Done(result) -> Test.error?(result)
     Await.TimedOut -> error("the server did not end")
   end
-end
-
-def read_until(socket: TCP.Socket, packet: Bytes) -> Result[Void]
-  found = false
-  while not found
-    found = try read_frame(socket) == packet
-  end
-
-  ok()
 end
 
 def test_a_stop_tells_every_player_why_and_keeps_the_edit_made_before_it() -> Result[Void]

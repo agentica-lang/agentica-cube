@@ -1,9 +1,7 @@
 # Roadmap
 
-The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order: phases 1 to 6 are done, 7 is
-under way (the shutdown message is left) and 8 is under way. What the project is: [README.md](README.md). How to run
-it, its conventions and its files:
-[AGENTS.md](AGENTS.md).
+The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order; all of them are done. What the
+project is: [README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested, and adds to the code only what it needs. No dates and no
 estimates.
@@ -183,7 +181,7 @@ in the code and in [AGENTS.md](AGENTS.md); manual checks were done with ClassiCu
 - Manual, to do: a typed accent shows as `?` (the bytes it sends are not verified), and a message that starts with `/`
   is shown as text.
 
-## Phase 7: world persistence
+## Phase 7: world persistence (done)
 
 Goal: what players build survives a restart.
 
@@ -206,15 +204,15 @@ Goal: what players build survives a restart.
   start with a message, so no two servers overwrite each other's rows.
 - Done: `Net.stop` first has the room send every player that joined, a loading one too, a kick "Server stopped"; dock
   runs with a 1 s grace, so that it writes what is queued before it closes a socket.
-- Leaves out: tables for players, several worlds,
-  backups, other formats, the file deleted while the server runs (the saves go on to the unlinked file).
+- Leaves out: tables for players, several worlds, backups,
+  other formats, the file deleted while the server runs (the saves go on to the unlinked file).
 - Automated: one set of contract tests (`tests/support/store_contract.agc`) run by the memory and the SQLite store, the
   files that are refused (a hot journal included), a second store on the file, a restart that serves the edited block,
   an autosave while running, a failing store that leaves the server running and saves the rows when it works again,
   a stop that cannot save and says so, the store closed once.
 - Manual (done): place a block, SIGTERM, start, join: the block is there; `kill -9` after a save keeps it.
 
-## Phase 8: concurrency benchmarks
+## Phase 8: concurrency benchmarks (done)
 
 Goal: measure what the design claims, and report it with the machine and the Agentica version.
 

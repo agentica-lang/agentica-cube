@@ -93,13 +93,19 @@ def read_arrival(socket: TCP.Socket) -> Result[List[Bytes]]
   ok(frames)
 end
 
-## The server sends `packet` and closes. What the room sends may come before it or after it.
-def closes_with(socket: TCP.Socket, packet: Bytes) -> Result[Void]
+## Reads whole packets until this one.
+def read_until(socket: TCP.Socket, packet: Bytes) -> Result[Void]
   found = false
   while not found
     found = try read_frame(socket) == packet
   end
 
+  ok()
+end
+
+## The server sends `packet` and closes. What the room sends may come before it or after it.
+def closes_with(socket: TCP.Socket, packet: Bytes) -> Result[Void]
+  try read_until(socket, packet)
   _ = try read_until_closed(socket)
   ok()
 end

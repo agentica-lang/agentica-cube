@@ -8,6 +8,16 @@ POSE_PERIOD = 8_192
 EDIT_SIDE = 256
 EDIT_PERIOD = 65_536
 
+## The time to stamp: never the one before it, for the server drops a pose equal to the last and answers an edit that
+## changes nothing to its sender only, and a player that is late sends two packets in one millisecond.
+def stamped_ms(now_ms: Int, previous_ms: Int) -> Int
+  if now_ms > previous_ms
+    now_ms
+  else
+    previous_ms + 1
+  end
+end
+
 def pose_x(sent_ms: Int) -> Int = sent_ms % POSE_PERIOD
 
 def edit_x(sent_ms: Int) -> Int = sent_ms % EDIT_SIDE

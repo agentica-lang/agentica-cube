@@ -31,3 +31,9 @@ def test_each_player_has_a_block_of_its_own_in_the_range_a_player_may_create() -
   try Test.eq(Stamp.player_block(47), 48)
   Test.eq(Stamp.player_block(48), 1)
 end
+
+def test_a_stamp_is_never_the_one_before() -> Result[Void]
+  try Test.eq(Stamp.stamped_ms(1_050, 1_000), 1_050)
+  try Test.eq(Stamp.stamped_ms(1_000, 1_000), 1_001)
+  Test.eq(Stamp.stamped_ms(990, 1_000), 1_001)
+end

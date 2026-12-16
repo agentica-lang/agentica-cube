@@ -200,6 +200,7 @@ def send_paced(player: Player, socket: TCP.Socket, packet: Fn[Int, Int, Bytes]) 
   crowd = player.crowd
   period_ms = 1_000 / Plan.PACKET_RATE
   start_ms = now_ms() + (player.index * period_ms) / crowd.plan.clients
+  previous_ms = 0
   for count in 0...(crowd.plan.seconds * Plan.PACKET_RATE)
     due_ms = start_ms + count * period_ms
     wait_ms = due_ms - now_ms()
@@ -207,7 +208,8 @@ def send_paced(player: Player, socket: TCP.Socket, packet: Fn[Int, Int, Bytes]) 
       Task.sleep(wait_ms)
     end
 
-    sent_ms = now_ms()
+    sent_ms = Stamp.stamped_ms(now_ms(), previous_ms)
+    previous_ms = sent_ms
     crowd.lag.add(sent_ms - due_ms, 1)
     try TCP.send_bytes(socket, packet.call(player.index, sent_ms), SEND_MS)
   end

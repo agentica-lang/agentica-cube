@@ -5,13 +5,22 @@ import App from "../../src/app/app"
 import Config from "../../src/config"
 import Net from "../../src/net/net"
 import Players from "../../src/players/players"
+import World from "../../src/world/world"
+import Memory from "memory_store"
 import {hex, padded, padded_text} from "hex"
 import {server_frame_size} from "wire"
 
 READ_TIMEOUT_MS = 5_000
 
-def start(options: List[String]) -> Net.Server
-  Net.start(Config.parse(["--port", "0"] + options).unwrap!, &now_ms).unwrap!
+## A server over a world in memory, which nothing keeps after it.
+def start(options: List[String]) -> Net.Server = start_over(Memory.open(Memory.new_place()), options)
+
+## A server of the world in this store, which it closes when it stops.
+def start_over(store: World.Store, options: List[String]) -> Net.Server = try_start(store, options).unwrap!
+
+## What `Net.start` says of a world in this store.
+def try_start(store: World.Store, options: List[String]) -> Result[Net.Server]
+  Net.start(Config.parse(["--port", "0"] + options).unwrap!, store, &now_ms)
 end
 
 def now_ms() -> Int = Time.monotonic_ms()

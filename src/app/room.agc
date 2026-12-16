@@ -7,6 +7,7 @@ import Join from "join"
 import Movement from "movement"
 import Players from "../players/players"
 import Protocol from "../protocol/protocol"
+import Savers from "saver"
 import Snapshots from "snapshot"
 import World from "../world/world"
 
@@ -34,6 +35,7 @@ module Room
       spawn: Movement.spawn_pose(level),
       crowd: Crowds.new_crowd(),
       senders: {},
+      unsaved: Set.new([]),
       snapshot: Snapshots.new(Join.level_packets(level)),
       tick_ms: tick_ms,
     )
@@ -76,6 +78,11 @@ module Room
     Actor.cast(room.address, Msg.Say(conn, text), CALL_WAIT_MS)
   end
 
+  ## The level as it is and the rows changed since the last call, which forgets them.
+  def handover(room: Ref) -> Result[Savers.Handover]
+    Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Handover(reply) end
+  end
+
   def roster(room: Ref) -> Result[Players.Roster]
     Actor.call(room.address, CALL_WAIT_MS) do |reply| Msg.Roster(reply) end
   end
@@ -92,6 +99,7 @@ module Room
     spawn: Players.Pose
     crowd: Crowds.Crowd
     senders: Map[Int, Fn[Bytes, Void]]
+    unsaved: Set[Int]
     snapshot: Snapshots.Snapshot
     tick_ms: Int
   end
@@ -110,6 +118,7 @@ module Room
     Say(Int, String)
     Renewed(Bytes)
     Roster(Actor.Reply[Players.Roster])
+    Handover(Actor.Reply[Savers.Handover])
   end
 
   def handle(state: State, msg: Msg) -> Actor.Step[State]
@@ -125,6 +134,7 @@ module Room
       Msg.Roster(reply) ->
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
+      Msg.Handover(reply) -> Actor.continue(handed_over(state, reply))
     end
   end
 
@@ -160,8 +170,23 @@ module Room
     if block == World.get(state.level, edit.x, edit.y, edit.z)
       sent(state, Crowds.answer(state.crowd, conn, packet))
     else
-      changed = state.with(level: level, snapshot: Snapshots.record(state.snapshot, packet))
+      row = World.row_of(level, edit.y, edit.z)
+      changed = state.with(
+        level: level,
+        unsaved: state.unsaved.add(row),
+        snapshot: Snapshots.record(state.snapshot, packet),
+      )
+
       sent(renewing(changed), Crowds.changed(state.crowd, packet))
+    end
+  end
+
+  # The rows are forgotten once the saver has them: a saver that gave up keeps them here.
+  def handed_over(state: State, reply: Actor.Reply[Savers.Handover]) -> State
+    if Actor.reply(reply, Savers.Handover(level: state.level, rows: state.unsaved))
+      state.with(unsaved: Set.new([]))
+    else
+      state
     end
   end
 

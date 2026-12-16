@@ -18,6 +18,8 @@ struct Config
   idle_ms: Int
   packet_rate: Int
   tick_ms: Int
+  world: String
+  save_ms: Int
 end
 
 ## The configuration of command-line words, or the first option that is wrong.
@@ -37,10 +39,13 @@ def parse(args: List[String]) -> Result[Config]
     idle_ms: OP.int(parsed, "idle-ms"),
     packet_rate: OP.int(parsed, "packet-rate"),
     tick_ms: TICK_MS,
+    world: OP.string(parsed, "world"),
+    save_ms: OP.int(parsed, "save-ms"),
   )
 
   try wire_text("name", config.server_name)
   try wire_text("motd", config.motd)
+  try world_path(config.world)
   ok(config)
 end
 
@@ -78,6 +83,15 @@ def parser() -> OP.Parser
         max: some(MAX_DEADLINE_MS),
         help: "a client silent this long is closed",
       ),
+      Opt(name: "world", default: "world.db", help: "file that keeps the world; :memory: keeps it nowhere"),
+      Opt(
+        name: "save-ms",
+        kind: Kind.Int,
+        default: "5000",
+        min: some(1),
+        max: some(MAX_DEADLINE_MS),
+        help: "time between two saves of the changes",
+      ),
       Opt(
         name: "packet-rate",
         kind: Kind.Int,
@@ -92,6 +106,13 @@ end
 
 def wire_text(option: String, text: String) -> Result[Void]
   return error("--#{option} must be printable ASCII of at most 64 characters") if not Regex.match?(text, PRINTABLE_64)
+
+  ok()
+end
+
+def world_path(path: String) -> Result[Void]
+  named = path.empty? or path.include?("?") or path.start_with?("file:")
+  return error("--world must name a file, not empty, not file: and without ? in it") if named
 
   ok()
 end

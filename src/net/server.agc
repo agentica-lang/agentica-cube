@@ -10,11 +10,40 @@ struct Server
   port: Int
   dock: Dock.Server
   room: App.Room.Ref
+  saver: App.Saver.Ref
+  store: App.Store
 end
 
-## Listens and serves; port 0 in the config picks a free port, which is `server.port`. The clock is in milliseconds.
-def start(config: Config, clock: Fn[Int]) -> Result[Server]
-  room = App.Room.start(App.flat_level(config.width, config.height, config.length), config.tick_ms)
+## Listens and serves the level of the store, which is closed when the server ends or does not start; port 0 in the
+## config picks a free port, which is `server.port`. The clock is in milliseconds.
+def start(config: Config, store: App.Store, clock: Fn[Int]) -> Result[Server]
+  case App.level(store, config.width, config.height, config.length)
+    error(e) ->
+      store.close.call()
+      error(e)
+    ok(level) -> listen(config, store, level, clock)
+  end
+end
+
+## Ends the connections, saves what changed last, then ends the room and closes the store. A crash of the room has
+## ended the server already, and is the error.
+def stop(server: Server) -> Result[Void]
+  stopped = Dock.stop(server.dock)
+  saved = App.Saver.stop(server.saver)
+  ended = App.Room.stop(server.room)
+  server.store.close.call()
+  try stopped
+  try saved
+  ended
+end
+
+## Blocks until the server ends; an error when the room crashed.
+def wait(server: Server) -> Result[Void] = Dock.wait(server.dock)
+
+private
+
+def listen(config: Config, store: App.Store, level: App.Level, clock: Fn[Int]) -> Result[Server]
+  room = App.Room.start(level, config.tick_ms)
   shared = Connection.Shared(config: config, room: room, clock: clock)
   options = Dock.Config(
     port: config.port,
@@ -29,19 +58,13 @@ def start(config: Config, clock: Fn[Int]) -> Result[Server]
   case started
     error(e) ->
       _ = App.Room.stop(room)
+      store.close.call()
       error(e)
     ok(server) ->
+      saver = App.Saver.start(store, -> { App.Room.handover(room) }, config.save_ms)
       Dock.watch(server, room.task)
+      Dock.watch(server, saver.task)
       Logger.info("listening", {"host": config.host, "port": server.port.to_s})
-      ok(Server(port: server.port, dock: server, room: room))
+      ok(Server(port: server.port, dock: server, room: room, saver: saver, store: store))
   end
 end
-
-## Ends the connections, then the room. A crash of the room has ended the server already, and is the error.
-def stop(server: Server) -> Result[Void]
-  try Dock.stop(server.dock)
-  App.Room.stop(server.room)
-end
-
-## Blocks until the server ends; an error when the room crashed.
-def wait(server: Server) -> Result[Void] = Dock.wait(server.dock)

@@ -1,9 +1,24 @@
 version = 1
 
 [[package]]
+name = "db"
+git = "https://github.com/agentica-lang/agentica-db"
+tag = "0.14.0"
+commit = "34a0ac5c5779f09b2ee7bfa9661c802a8880cfca"
+hash = "sha256:d30e6781238c7988d1c665613d27525fbdc47dfdbb95c92dde8488aa2742fccf"
+
+[[package]]
 name = "dock"
 git = "https://github.com/agentica-lang/packages"
 subdir = "dock"
 tag = "dock-0.5.0"
 commit = "a4e9000513b5054636e60f1e96807ba87f7a2378"
 hash = "sha256:e5e80b72ad90b5fb2b8eea011e92a44e01e5f26360416beee0e6dc65ccb45e03"
+
+[[package]]
+name = "pool"
+git = "https://github.com/agentica-lang/packages"
+subdir = "pool"
+tag = "pool-0.2.0"
+commit = "1fb39f12b36d37cba1291404163113f37f66ee09"
+hash = "sha256:8bf56df7b7757c7084ae6a3deed4af1e0ba766c6cf748be287298a0ce09b62d3"

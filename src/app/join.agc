@@ -5,9 +5,6 @@ import Players from "../players/players"
 import Protocol from "../protocol/protocol"
 import World from "../world/world"
 
-## The flat level that every client joins; made once at start.
-def flat_level(width: Int, height: Int, length: Int) -> World.Level = World.generate(width, height, length)
-
 ## The packets 0x02, 0x03 repeated and 0x04: the level, compressed.
 def level_packets(level: World.Level) -> Bytes
   chunks = Protocol.level_chunks(World.blocks(level))

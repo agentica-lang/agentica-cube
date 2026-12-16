@@ -10,14 +10,16 @@ def test_the_defaults() -> Result[Void]
   try Test.eq(config.ping_ms, 5_000)
   try Test.eq(config.idle_ms, 60_000)
   try Test.eq(config.packet_rate, 100)
-  Test.eq(config.tick_ms, 50)
+  try Test.eq(config.tick_ms, 50)
+  try Test.eq(config.world, "world.db")
+  Test.eq(config.save_ms, 5_000)
 end
 
 def test_every_option_can_be_set() -> Result[Void]
   config = try Config.parse([
     "--host", "0.0.0.0", "--port", "0", "--name", "Mini", "--motd", "Hi", "--handshake-ms", "50", "--max-connections",
     "3", "--width", "8", "--height", "9", "--length", "10", "--ping-ms", "20", "--idle-ms", "400", "--packet-rate",
-    "30",
+    "30", "--world", "/srv/mc/level.db", "--save-ms", "200",
   ])
 
   try Test.eq(config.host, "0.0.0.0")
@@ -29,7 +31,9 @@ def test_every_option_can_be_set() -> Result[Void]
   try Test.eq([config.width, config.height, config.length], [8, 9, 10])
   try Test.eq(config.ping_ms, 20)
   try Test.eq(config.idle_ms, 400)
-  Test.eq(config.packet_rate, 30)
+  try Test.eq(config.packet_rate, 30)
+  try Test.eq(config.world, "/srv/mc/level.db")
+  Test.eq(config.save_ms, 200)
 end
 
 def test_a_value_out_of_range_is_refused() -> Result[Void]
@@ -46,6 +50,11 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--ping-ms", "25001"],
     ["--packet-rate", "0"],
     ["--packet-rate", "1000001"],
+    ["--save-ms", "0"],
+    ["--save-ms", "3600001"],
+    ["--world", ""],
+    ["--world", "world.db?mode=ro"],
+    ["--world", "file:world.db"],
     ["--unknown", "1"],
   ]
 

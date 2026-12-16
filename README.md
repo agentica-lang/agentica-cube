@@ -3,8 +3,8 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Players connect with the ClassiCube client, build in one flat level, see each other move and chat. The level is kept in
-memory: a restart starts again from a flat one. Rules for contributors: [AGENTS.md](AGENTS.md).
+Players connect with the ClassiCube client, build in one flat level, see each other move and chat. The level is saved
+in a SQLite file and loaded again at start. Rules for contributors: [AGENTS.md](AGENTS.md).
 
 The purpose is to show what Agentica can do for networking: many TCP connections, each with its own tasks, one owner
 for the shared world, bounded queues, and a server that stays responsive when a client is slow.
@@ -23,6 +23,11 @@ Run `make install` once on a fresh clone, then `make run`: the server listens on
 (`make run OPTS="--help"` lists the options, among them the port and the level size). In the unmodified
 [ClassiCube](https://github.com/ClassiCube/ClassiCube) launcher choose Direct Connect, enter `127.0.0.1:25565`, any
 username and an empty mppass.
+
+The world is saved in `world.db` in the working folder (`--world FILE` chooses another; `--world :memory:` saves
+nothing), a few seconds after a change and when the server stops. It needs the system `libsqlite3.so.0`. One server
+holds the file: a second one on it does not start. To start again from a flat level, stop the server and delete the
+file. The size saved wins over `--width`, `--height` and `--length`.
 
 What a player gets:
 

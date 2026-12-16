@@ -9,7 +9,7 @@ import {hex, notice, padded_text} from "../../support/hex"
 # Short, so a test that waits for a tick waits little.
 TICK_MS = 5
 
-def started() -> App.Room.Ref = App.Room.start(App.flat_level(4, 10, 6), TICK_MS)
+def started() -> App.Room.Ref = App.Room.start(World.generate(4, 10, 6), TICK_MS)
 
 def welcomed(entry: App.Entry) -> Result[App.Welcome]
   case entry
@@ -167,7 +167,7 @@ def test_a_join_gets_the_level_made_at_start_and_the_changes_since_as_the_final_
   try App.Room.edit(room, 1, edit(3, 9, 5, 1, 43))
   later: Channel[Bytes] = Channel.new()
   welcome = try welcomed(try App.Room.join(room, 2, "Bob") do |bytes| _ = later.send(bytes, 0) end)
-  try Test.eq(welcome.snapshot, App.level_packets(App.flat_level(4, 10, 6)))
+  try Test.eq(welcome.snapshot, App.level_packets(World.generate(4, 10, 6)))
   try App.Room.ready(room, 2)
   try Test.eq(ok((try answer(later)).slice(66, 16)), ok(hex("06 00 03 00 09 00 05 2b 06 00 00 00 09 00 05 07")))
   App.Room.stop(room)
@@ -195,7 +195,7 @@ def packet_of(n: Int) -> Bytes
   hex("06") + short_bytes(block.x) + short_bytes(block.y) + short_bytes(block.z) + hex("07")
 end
 
-def built() -> App.Room.Ref = App.Room.start(App.flat_level(16, 16, 8), TICK_MS)
+def built() -> App.Room.Ref = App.Room.start(World.generate(16, 16, 8), TICK_MS)
 
 def edits(room: App.Room.Ref, from: Int, to: Int) -> Result[Void]
   for n in from...to
@@ -226,7 +226,7 @@ def test_the_snapshot_is_renewed_at_the_limit_with_the_edits_made_while_it_was_b
   try edits(room, 0, Snapshots.LIMIT + 5)
   probe: Channel[Bytes] = Channel.new()
   welcome = try renewed_welcome(room, old, probe)
-  level = (0...Snapshots.LIMIT).reduce(App.flat_level(16, 16, 8)) do |level, n| World.apply(level, at_block(n)) end
+  level = (0...Snapshots.LIMIT).reduce(World.generate(16, 16, 8)) do |level, n| World.apply(level, at_block(n)) end
   try Test.eq(welcome.snapshot, App.level_packets(level))
   try App.Room.ready(room, 2)
   changes = Bytes.concat((Snapshots.LIMIT...(Snapshots.LIMIT + 5)).map { |n| packet_of(n) })
@@ -236,11 +236,38 @@ end
 
 def test_a_room_stopped_while_it_builds_leaves_no_task() -> Result[Void]
   before = Task.pending_count()
-  room = App.Room.start(App.flat_level(256, 64, 256), TICK_MS)
+  room = App.Room.start(World.generate(256, 64, 256), TICK_MS)
   out: Channel[Bytes] = Channel.new()
   try sent_by(room, 1, out)
   try edits(room, 0, Snapshots.LIMIT)
   try App.Room.stop(room)
   try Test.assert(Task.pending_count() > before, "the build of the level outlives the room")
   Test.assert(tasks_back_to?(before), "no task is left")
+end
+
+def test_a_handover_gives_the_level_and_the_rows_changed_since_the_last_one() -> Result[Void]
+  room = started()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 7))
+  try App.Room.edit(room, 1, edit(3, 5, 2, 1, 7))
+  try App.Room.edit(room, 1, edit(0, 6, 4, 1, 7))
+  first = try App.Room.handover(room)
+  try Test.eq(first.rows, Set.new([5 * 6 + 2, 6 * 6 + 4]))
+  try Test.eq(World.get(first.level, 3, 5, 2), 7)
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([]))
+  try App.Room.edit(room, 1, edit(2, 5, 2, 1, 8))
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([5 * 6 + 2]))
+  App.Room.stop(room)
+end
+
+def test_an_edit_that_changes_nothing_is_not_handed_over() -> Result[Void]
+  room = started()
+  out: Channel[Bytes] = Channel.new()
+  try sent_by(room, 1, out)
+  try App.Room.edit(room, 1, edit(1, 5, 2, 1, 200))
+  try App.Room.edit(room, 1, edit(1, 0, 2, 0, 0))
+  try App.Room.edit(room, 1, edit(1, 3, 2, 1, 3))
+  try Test.eq((try App.Room.handover(room)).rows, Set.new([]))
+  App.Room.stop(room)
 end

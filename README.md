@@ -34,6 +34,20 @@ make run OPTS="--generator classic --seed 2 --world hills.db"
 **There are no passwords.** The server listens only on your machine; with `--host 0.0.0.0`, anybody who reaches the
 port can join and build.
 
+## Run with Docker
+
+Without installing Agentica, `make` or a compiler:
+
+```sh
+git clone https://github.com/agentica-lang/agentica-cube
+cd agentica-cube
+docker compose up -d
+```
+
+Connect to `127.0.0.1:25565`. The world is kept in a Docker volume. **The server has no passwords** and `compose.yaml`
+publishes the port on every interface of the host; to keep it on your machine, write `127.0.0.1:25565:25565` in
+`ports`. Options (`--name`, `--generator`, `--seed`) go in `command`: see [Running the server](docs/running.md#docker).
+
 ## More
 
 - [Running the server](docs/running.md): the options, worlds and seeds, and the rules of the game.

@@ -5,15 +5,18 @@ way: [docs/design.md](docs/design.md). The packets and the wire facts: [docs/pro
 
 ## Run
 
-- Needs Agentica 0.45.2 (pinned in `agentica.toml` and in `.github/workflows/ci.yml`, change both together), `make`
-  and `rg` with PCRE2 on PATH, the system SQLite (`libsqlite3.so.0`) and a C compiler (Agentica builds `native/` the
-  first time it runs and keeps the result); `AGC=path` makes `make` use another Agentica binary.
+- Needs Agentica 0.45.2 (pinned in `agentica.toml`, in `.github/workflows/ci.yml` and in the `Dockerfile`, change all
+  three together), `make` and `rg` with PCRE2 on PATH, the system SQLite (`libsqlite3.so.0`) and a C compiler (Agentica
+  builds `native/` the first time it runs and keeps the result); `AGC=path` makes `make` use another Agentica binary.
 - `make install` (`agentica install`) fetches the packages of `agentica.lock` into `deps/` (ignored by git, not part of
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
   `--generator`, `--seed`, `--ping-ms`, `--idle-ms`, `--packet-rate`, `--world`, `--save-ms`); `make run OPTS="--port 0"` takes a free port.
   Ctrl-C or SIGTERM stops it.
+- `docker compose up -d` runs the server from the `Dockerfile` (`docs/running.md`); the image builds `native/` ahead, so
+  it has no compiler, and the CI job `docker` joins it with `.github/docker_handshake.py`. A change to `native/` or to
+  the packages needs no Dockerfile edit.
 - The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
   run that must leave no file use it).
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
@@ -58,7 +61,8 @@ docs/
 agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) and the lock of the packages
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
-.github/workflows/ci.yml       CI
+.github/workflows/ci.yml       CI (the job `docker` builds the image and joins it with docker_handshake.py)
+Dockerfile, compose.yaml       the image of the server and its compose file; .dockerignore
 .gitattributes                 line endings (LF but in native/classicube), and how GitHub shows the languages
 native/                        the C of the classic generator, built by Agentica (`[native.terrain]` in agentica.toml)
 ├── terrain.c                  the binding: one level of ClassiCube's generator as bytes

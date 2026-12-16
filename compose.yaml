@@ -1,0 +1,19 @@
+# The server on port 25565: docker compose up -d
+#
+# WARNING: the server has no passwords (docs/limits.md), and this file publishes the port on every interface of the
+# host, so anybody who reaches the machine can join and build. To keep it on this machine, write
+# "127.0.0.1:25565:25565" below.
+services:
+  cube:
+    build: .
+    image: agentica-cube
+    ports:
+      - "25565:25565"
+    volumes:
+      - world:/data
+    restart: unless-stopped
+    # Options of the server (docs/running.md); the host and the world file are already set by the image.
+    # command: ["--name", "My world", "--motd", "Welcome", "--generator", "classic", "--seed", "2"]
+
+volumes:
+  world:

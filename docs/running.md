@@ -19,6 +19,22 @@
   to `--world`, or stop the server and delete the file.
 - One server holds the file: a second one on it does not start.
 
+## Docker
+
+`docker compose up -d` builds the image and starts the server on port 25565. It does not need Agentica on your machine:
+the image holds the Agentica release of `agentica.toml` (checked against the `SHA256SUMS` of the release), the packages
+of `agentica.lock` and the terrain generator already built, so it has no C compiler. It runs as a user that is not
+root, and the world file is `/data/world.db`, in the volume `world`; the image listens on `0.0.0.0` inside the
+container.
+
+- **No passwords.** `compose.yaml` publishes the port on every interface of the host, so anybody who reaches it can
+  join and build. To keep the server on your machine, write `"127.0.0.1:25565:25565"` in `ports`.
+- Options go in `command`, which `compose.yaml` shows commented out:
+  `command: ["--name", "My world", "--generator", "classic", "--seed", "2"]`. `--host` and `--world` are set by the
+  image.
+- `docker compose logs -f` shows the log, `docker compose stop` stops the server (the world is saved), and
+  `docker compose down -v` also deletes the volume, and with it the world.
+
 ## Terrain from a seed
 
 `--generator classic` makes hills, caves, ore, water, lava, beaches, flowers and trees, with the generator of

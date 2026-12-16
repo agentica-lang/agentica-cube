@@ -5,14 +5,13 @@ def test_the_defaults() -> Result[Void]
   try Test.eq(config.host, "127.0.0.1")
   try Test.eq(config.port, 25_565)
   try Test.eq(config.handshake_ms, 10_000)
-  try Test.eq(config.max_connections, 200)
-  Test.eq(config.max_per_address, 10)
+  Test.eq(config.max_connections, 200)
 end
 
 def test_every_option_can_be_set() -> Result[Void]
   config = try Config.parse([
     "--host", "0.0.0.0", "--port", "0", "--name", "Mini", "--motd", "Hi", "--handshake-ms", "50", "--max-connections",
-    "3", "--max-per-address", "2",
+    "3",
   ])
 
   try Test.eq(config.host, "0.0.0.0")
@@ -20,8 +19,7 @@ def test_every_option_can_be_set() -> Result[Void]
   try Test.eq(config.server_name, "Mini")
   try Test.eq(config.motd, "Hi")
   try Test.eq(config.handshake_ms, 50)
-  try Test.eq(config.max_connections, 3)
-  Test.eq(config.max_per_address, 2)
+  Test.eq(config.max_connections, 3)
 end
 
 def test_a_value_out_of_range_is_refused() -> Result[Void]
@@ -32,7 +30,6 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--handshake-ms", "0"],
     ["--handshake-ms", "3600001"],
     ["--max-connections", "0"],
-    ["--max-per-address", "0"],
     ["--unknown", "1"],
   ]
 

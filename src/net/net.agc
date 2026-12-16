@@ -1,8 +1,9 @@
 ## The TCP adapter: what the other folders may import.
 
-import Listener from "listener"
+import Dock from "pkg/dock/dock"
+import Serving from "server"
 
-export Listener.Server
-export Listener.start
-export Listener.stop
-export Listener.port
+export Dock.Server
+export Dock.stop
+export Dock.wait
+export Serving.start

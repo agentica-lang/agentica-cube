@@ -7,7 +7,7 @@ READ_TIMEOUT_MS = 5_000
 
 def start(options: List[String]) -> Net.Server = Net.start(Config.parse(["--port", "0"] + options).unwrap!).unwrap!
 
-def connect(server: Net.Server) -> TCP.Socket = TCP.connect("127.0.0.1", Net.port(server), READ_TIMEOUT_MS).unwrap!
+def connect(server: Net.Server) -> TCP.Socket = TCP.connect("127.0.0.1", server.port, READ_TIMEOUT_MS).unwrap!
 
 def send(socket: TCP.Socket, bytes: Bytes) -> Result[Void] = TCP.send_bytes(socket, bytes, READ_TIMEOUT_MS)
 
@@ -22,4 +22,13 @@ def read_until_closed(socket: TCP.Socket) -> Result[Bytes]
   end
 
   ok(received)
+end
+
+## Whether the server closed the connection without sending anything, as an end of stream or as a reset: a connection
+## that the server had not accepted yet when it closed gets a reset.
+def closed_silently?(read: Result[Bytes]) -> Bool
+  case read
+    ok(data) -> data.empty?
+    error(e) -> e.is_a?("net.closed")
+  end
 end

@@ -18,7 +18,9 @@ it made, in the same change.
 Folders and files marked (planned) do not exist yet.
 
 ```text
-agentica.toml        manifest: name, the Agentica version, [style] max_line_width 119 and blank_line_after_end
+agentica.toml        manifest: name, the Agentica version, the package `dock`, [style] max_line_width 119 and
+                     blank_line_after_end
+agentica.lock        the exact commit and hash of the packages; deps/ (ignored by git) is made by `make install`
 main.agc             the composition root: config, server, signals (store and room: planned); the only file that sees
                      all parts
 Makefile             check, fmt-check, test, coverage, coupling, run (bench: planned)
@@ -54,11 +56,9 @@ src/app/             use cases; the only run-time owner of the level and the ros
   outbox.agc           (planned) a bounded channel per client and send-or-fail without waiting
   saver.agc            (planned) the task that saves snapshots when the level changed
 src/net/             driving adapter: TCP (writer and bucket: planned)
-  net.agc              facade: start, stop, port
-  listener.agc         accept loop and connection limits
-  limits.agc           the decision to take or refuse a connection (pure)
-  connection.agc       one client: handshake, then (planned) read and dispatch to the room
-  writer.agc           (planned) outbox to socket
+  net.agc              facade: start, stop and wait of the server, and its type
+  server.agc           starts dock (accept loop, one task per client, outbox and writer) with our handler
+  connection.agc       the handler, one client: handshake, then (planned) read and dispatch to the room
   bucket.agc           (planned) token bucket (pure, takes the clock): packet, edit and chat rates
 src/storage/         (planned) driven adapter: the Store port filled
   storage.agc          facade
@@ -107,7 +107,7 @@ Boundaries, and what was rejected:
 protocol, world, players    import nothing from src (only std/)
 config                      imports nothing from src
 app                         imports protocol, world, players
-net                         imports app, protocol, config
+net                         imports app, protocol, config, and the package dock (only net imports it)
 storage                     imports world
 main.agc, tests/            may import everything
 ```
@@ -116,9 +116,9 @@ main.agc, tests/            may import everything
   A facade re-exports with `export`. Agentica has no folder privacy (only `private` inside a file), so `make
   coupling` enforces this with `rg -P` searches in the Makefile, each of which must find nothing: a cross-folder
   import that is not the facade, an import out of `src`, a pure folder importing a sibling, `config.agc` importing
-  anything but `std/`, and `app`, `net` and `storage` importing a folder outside their row.
-  `config` is a leaf with no import from `src`, so `net` may import it: a copy of its struct for `net` would
-  repeat every field.
+  anything but `std/`, and `app`, `net` and `storage` importing a folder outside their row, and the package dock
+  imported outside `src/net`. `config` is a leaf with no import from `src`, so `net` may import it: a copy of its
+  struct for `net` would repeat every field.
 - I/O stays at the edge: `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in `src/storage` and
   `bench/`; `Actor`, `Channel`, `Task` and `ATS` only in `src/app`, `src/net` and `main.agc`; `Time.now_ms` only in
   `main.agc`. `make coupling` greps for these names.
@@ -131,9 +131,9 @@ main.agc, tests/            may import everything
 | the level | world | the room actor | messages; `snapshot` returns a value |
 | roster, ids, poses | players | the room actor | messages |
 | each client's outbox | app | its writer task (reads); room (sends) | `Channel.send` with timeout 0 |
-| a socket | net | the connection task (the listener hands it over with `Task.spawn_owning`) | the identification reader and, later, the writer use it, never close it |
+| a socket | dock | dock, which closes it once when the handler ends | the handler and its helper task, through `Dock.recv`, `Dock.send` and `Dock.close` |
 | a client's rate buckets | net | the connection task | none |
-| the live connections | net | the listener task, which keeps their tasks and addresses | none: a slot is free when its task is no longer alive |
+| the live connections and their limit | dock | dock's accept loop (`max_connections`; one over it is closed without a reason) | `Dock.stats` |
 | the file on disk | storage | the saver task | none |
 
 Why the room owns both the level and the roster: a join must read the level and register for later changes in one
@@ -142,11 +142,12 @@ immutable value, so a snapshot costs nothing to take and nobody can change it un
 
 ### Concurrency rules (the writer, the room and the saver are planned)
 
-- Built: the listener task owns the listener and starts one connection task per accepted socket, which owns the
-  socket. A connection over a limit gets its own short task that sends the reason and ends. The whole identification
-  has one deadline: a helper task reads it and the connection task waits for it with `Task.await(task, deadline_ms)`,
-  so the pace of the bytes cannot extend it, and cancels the helper when time is up. `stop` cancels the listener task,
-  which ends every task it started, and awaits it.
+- Built: dock owns the listener and the sockets, and runs our handler (`connection.agc`) in one task per client. Writes
+  go through `Dock.send`, dock's outbox, never to the socket. The whole identification has one deadline: a helper task
+  reads it with `Dock.recv` and the handler waits for it with `Task.await(task, deadline_ms)`, so the pace of the
+  bytes cannot extend it, and cancels the helper when time is up. A failure of the socket ends the session with a log
+  line and no reason packet; only a refusal worded by our code is sent. `Dock.stop` ends the handlers and their
+  helpers; `Dock.wait` makes `main` end when the server ends.
 - Per client two tasks: the connection task (reads, parses, calls the room) and the writer task (drains the outbox).
   The socket's read and write sides do not block each other. The writer is started with `Task.spawn_link` and, when
   it ends, cancels the connection task, so neither is left behind. A crash of the room fails the server: restart
@@ -175,8 +176,8 @@ roadmap.
 - Framing: a packet's length is fixed by its id, so no length from the wire sizes an allocation. An unknown id
   cannot be skipped and ends the connection. The pending buffer never exceeds one read plus one packet.
 - Handshake: a deadline for the whole identification, then an idle limit. The version must be 7, the name must
-  pass the rule, the key is ignored (and never logged). Connection limits in total and per address
-  (`TCP.remote_address`); players at most 127 (ids 0 to 126).
+  pass the rule, the key is ignored (and never logged). Connection limit in total (dock);
+  players at most 127 (ids 0 to 126).
 - Values: block coordinates are checked against the level, the mode is 0 or 1, the block id against the allowed set;
   a pose is bounded; the id field of 0x08 is ignored (identity is the connection's). Text is printable ASCII only.
   A refused edit is answered with the real block; a refused pose with a teleport.
@@ -245,6 +246,8 @@ roadmap.
 - CI (`.github/workflows/ci.yml`) runs `coupling`, `check`, `fmt-check` and `coverage` on the organisation's runner
   (`runs-on: [self-hosted, agentica-lang]`, no GitHub-hosted runner), with the Agentica version of `agentica.toml`
   installed by `agentica-lang/setup-agentica`. The version is pinned in both places and changes in both together.
+- `make install` (`agentica install`: the packages of `agentica.lock` into `deps/`) runs first, in CI too; `deps/` is
+  not part of check, fmt or coverage.
 - `make run`: the server on `127.0.0.1:25565`; options after `OPTS=`, such as `make run OPTS="--port 0"` (`--help`
   lists them). It stops cleanly on SIGINT and SIGTERM.
 - Planned: `make bench` and `make bench-smoke`, phase 8.

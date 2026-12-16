@@ -11,7 +11,6 @@ struct Config
   motd: String
   handshake_ms: Int
   max_connections: Int
-  max_per_address: Int
 end
 
 ## The configuration of command-line words, or the first option that is wrong.
@@ -24,7 +23,6 @@ def parse(args: List[String]) -> Result[Config]
     motd: OP.string(parsed, "motd"),
     handshake_ms: OP.int(parsed, "handshake-ms"),
     max_connections: OP.int(parsed, "max-connections"),
-    max_per_address: OP.int(parsed, "max-per-address"),
   )
 
   try wire_text("name", config.server_name)
@@ -51,7 +49,6 @@ def parser() -> OP.Parser
       Opt(name: "motd", default: "A Classic server in Agentica", help: "message of the day, as the name"),
       Opt(name: "handshake-ms", kind: Kind.Int, default: "10000", min: some(1), max: some(MAX_DEADLINE_MS)),
       Opt(name: "max-connections", kind: Kind.Int, default: "200", min: some(1), max: some(MAX_CONNECTIONS)),
-      Opt(name: "max-per-address", kind: Kind.Int, default: "10", min: some(1), max: some(MAX_CONNECTIONS)),
     ],
   )
 end

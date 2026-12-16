@@ -1,7 +1,7 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context and phase 1 (the listener and the handshake). The codec of all the phases,
+CI, the codec of the `protocol` context and phase 1 (the server and the handshake). The codec of all the phases,
 every packet of the table below, landed whole in the first pull request. What the project is:
 [README.md](README.md). How it is built and the rules for agents: [AGENTS.md](AGENTS.md).
 
@@ -84,14 +84,15 @@ readable reason.
 - Automated: a TCP client on port 0 sends the 131-byte vector and gets the 131-byte reply with padded name and MOTD,
   then a disconnect; the same bytes sent one at a time give the same reply; a wrong version, an unknown id and an
   invalid name each get 0x0e with a reason; a silent connection is closed at the deadline (set to milliseconds in the
-  test); the connection over the limit is refused; the listener and every task are gone after `stop`.
+  test); the connection over the limit is closed (dock gives no reason); the listener and
+  every task are gone after `stop`.
 - Manual: ClassiCube, Direct Connect, `127.0.0.1:25565`, any name, empty mppass, shows the server's reason text.
 - Risks: the last identification byte is 0x42 from ClassiCube and unused otherwise: it must be ignored, not
   rejected. Only version 7 is accepted (ClassiCube's own comment says version 5 sends 130 bytes).
 - Open: the name rule (letters, digits and `_`, 1 to 16, unique ignoring case, is the proposal; is `.` allowed?);
-  the server name and MOTD; the default limits (handshake deadline, connections in total and per address).
+  the server name and MOTD; the default limits (handshake deadline, connections in total).
 - Done: the name rule is `[A-Za-z0-9_]{1,16}` (uniqueness comes with the roster, phase 3). The defaults are a
-  handshake deadline of 10 seconds, 200 connections in total and 10 per address; the name is `minecraft-classic`.
+  handshake deadline of 10 seconds, 200 connections in total (no limit per address); the name is `minecraft-classic`.
   The reason sent after a valid identification is "no world yet". The manual check with ClassiCube is not done.
 
 ## Phase 2: generate and send a flat world

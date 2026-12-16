@@ -3,7 +3,11 @@ AGC ?= agentica
 COVERAGE_MIN := 80
 SOURCES := main.agc src tests scripts
 
-.PHONY: check fmt-check test coverage coupling run
+.PHONY: install check fmt-check test coverage coupling run
+
+# The packages of agentica.toml, into deps/ (ignored by git, and not part of check, fmt or coverage).
+install:
+	$(AGC) install
 
 check: coupling
 	$(AGC) check $(SOURCES)
@@ -41,6 +45,7 @@ coupling:
 	$(call forbid,net imports more than app and protocol and config,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/|config"))
 	$(call forbid,storage imports more than world,src/storage/**,^(?:import .*|\}) from "\.\./(?!world/))
 	$(call forbid,a name of I/O in a pure folder,src/protocol/** src/world/** src/players/**,\b(TCP|File|Dir|Path|Actor|Channel|Task|ATS|Random)\.|Time\.now)
+	$(call forbid,dock outside net,src/** !src/net/**,^(?:import .*|\}) from "pkg/dock/)
 	$(call forbid,TCP outside net,src/app/** src/storage/**,\bTCP\.)
 	$(call forbid,File or Dir or Path outside storage,src/app/** src/net/** src/config.agc,\b(File|Dir|Path)\.)
 	$(call forbid,Actor or Channel or Task or ATS outside app and net,src/storage/** src/config.agc,\b(Actor|Channel|Task|ATS)\.)

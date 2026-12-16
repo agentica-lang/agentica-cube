@@ -1,7 +1,7 @@
 # agentica-cube
 
-A Minecraft Classic 0.30 server (protocol 7) in Agentica. What it is: [README.md](README.md). The phases,
-the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
+A ClassiCube 0.30 server (protocol 7) in Agentica. What it is: [README.md](README.md). Why it is built this way:
+[docs/design.md](docs/design.md). The packets and the wire facts: [docs/protocol.md](docs/protocol.md).
 
 ## Run
 
@@ -46,8 +46,15 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ## Files
 
 ```text
-README.md, ROADMAP.md           what the project is; the phases, the wire facts and the packet table
-docs/                          for the README: running.md (options, worlds, rules), references.md (licences), a picture
+README.md                      what the project is and how to run it, short; the detail is in docs/
+docs/
+├── running.md                 the options, worlds and seeds, the rules of the game
+├── design.md                  the decisions and why
+├── protocol.md                the packet table and the wire facts
+├── benchmarks.md              the measures, and what could be faster
+├── limits.md                  the known limits, what was not checked by hand, ideas
+├── references.md              the sources and their licences
+└── classic-world.png          the picture of the README
 agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) and the lock of the packages
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
@@ -147,7 +154,7 @@ them into a running server; adapters hold all I/O.
 
 | Context | Owns | Changes when |
 | --- | --- | --- |
-| protocol | the byte layout of every packet, framing, level stream | the wire format or a CPE phase |
+| protocol | the byte layout of every packet, framing, level stream | the wire format or an extension (CPE) |
 | world | blocks, the level and its edit rules, generation | the game rules or the file format |
 | players | roster and ids, names, poses, chat text rules | who may join, move, speak |
 
@@ -275,7 +282,7 @@ main.agc, tests/            may import everything
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason
   packet when it can and logs the reason.
 - KISS and YAGNI: write only what this PR's behaviour needs. No function, field, constant, option or abstraction
-  without a caller in `src/` now; no code for later phases.
+  without a caller in `src/` now; no code for later ideas.
 
 Code rules:
 
@@ -293,7 +300,7 @@ Code rules:
 - Helper scripts are written in Agentica, in `scripts/`, with their own unit tests; no Python or shell logic.
 - Never commit a key, a token or a world file.
 
-PR rules: small pull requests, one phase step each, with its tests and its AGENTS or ROADMAP change. No attribution
+PR rules: small pull requests, one change each, with its tests and its change in AGENTS or `docs/`. No attribution
 lines in commit messages. A user-visible change adds a line under `## [Unreleased]` of `CHANGELOG.md` once that file
 exists (it is added with the first release).
 

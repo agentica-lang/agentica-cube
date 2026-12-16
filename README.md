@@ -1,7 +1,7 @@
 # agentica-cube
 
-A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica). Join with the
-[ClassiCube](https://www.classicube.net/) client, build with your friends and chat. It shows what Agentica
+A ClassiCube server written in [Agentica](https://github.com/agentica-lang/agentica). Join with the
+[ClassiCube client](https://www.classicube.net/), build with your friends and chat. It shows what Agentica
 can do for networking: many connections, each with its own tasks, around one shared world.
 
 ![A world made with --generator classic --seed 2, seen in ClassiCube](docs/classic-world.png)
@@ -9,7 +9,7 @@ can do for networking: many connections, each with its own tasks, around one sha
 - Up to 127 players in one world, who see each other move, build and chat.
 - Flat worlds, or hills, caves, lakes and trees from a seed.
 - The world is saved as you build and is there after a restart.
-- 100 players joining at once get a flat world in about 0.1 seconds ([benchmarks](ROADMAP.md#phase-8-concurrency-benchmarks-done)).
+- 100 players joining at once get a flat world in about 0.1 seconds ([benchmarks](docs/benchmarks.md)).
 
 ## Run it
 
@@ -38,7 +38,9 @@ port can join and build.
 
 - [Running the server](docs/running.md): the options, worlds and seeds, and the rules of the game.
 - [References and licences](docs/references.md): the sources of the protocol, and the code of others.
-- [ROADMAP.md](ROADMAP.md): the protocol facts, the design of each phase, the benchmarks and what may come later.
+- [Design](docs/design.md): the decisions and why.
+- [The protocol](docs/protocol.md): packets and facts.
+- [Benchmarks](docs/benchmarks.md), and [limits and ideas](docs/limits.md).
 - [AGENTS.md](AGENTS.md): for contributors, people or agents: tests, files and conventions.
 
 ## Licence
@@ -46,4 +48,5 @@ port can join and build.
 MIT, see [LICENSE](LICENSE). The terrain generator in `native/classicube/` is ClassiCube's, under the BSD 3-clause
 [licence](native/classicube/license.txt).
 
-Not affiliated with, endorsed by or connected to Mojang or Microsoft. Minecraft is their trademark.
+An independent project, not affiliated with or endorsed by ClassiCube, Mojang or Microsoft. Minecraft is a trademark of
+Mojang and Microsoft.

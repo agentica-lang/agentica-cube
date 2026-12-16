@@ -107,9 +107,8 @@ in the code and in [AGENTS.md](AGENTS.md); manual checks were done with ClassiCu
   phase 8 does not run.
 - One-shot `Zlib.gzip` refuses input over 1 MiB and the level is 4 MiB, so the stream goes through the `Lazy` gzip.
   Compressed bytes are never compared in tests (they depend on the zlib build).
-- Each join compresses the level again and the compressed level is not cached: one join took about 25 ms, 20 at once
-  about 140 ms wall on 8 cores, a 256 x 256 x 256 level (16 MiB) about 125 ms. Whether to cache it per level version is
-  the first change that phase 8 proposes; a join storm repeats the compression.
+- Measured then, before the snapshot of phase 8: each join compressed the level again, about 25 ms, 20 at once about
+  140 ms wall on 8 cores, a 256 x 256 x 256 level (16 MiB) about 125 ms.
 - A ping every 5 seconds (at most 25, under the 30 of ClassiCube) and an idle limit of 60 seconds, both options. A
   client that sends 0x00 again or an unknown id is closed with a reason.
 
@@ -149,10 +148,9 @@ in the code and in [AGENTS.md](AGENTS.md); manual checks were done with ClassiCu
 
 ### Phase 5: multiplayer and broadcast
 
-- Join. The player is loading from `join` until the connection has handed the level to dock and cast `ready`
-  (compression and the write run in the connection's task, off the room); the room keeps the block changes meanwhile,
-  without a bound, until `ready` or `on_close`: the time is the compression of the level, 25 ms by default. A player
-  that leaves while loading was never shown, so nobody gets its despawn. Poses are not kept for a loading player.
+- Join. The player is loading from `join` until the connection has handed the level to dock and cast `ready`; the room
+  keeps the block changes meanwhile, one per block, until `ready` or `on_close`. A player that leaves while loading was
+  never shown, so nobody gets its despawn. Poses are not kept for a loading player.
 - Broadcast: `app/crowd.agc` is pure, returns deliveries, and the room only sends them, so a broadcast is encoded once.
   The outbox, the writer and the socket are `dock`'s: the room keeps one send function per connection.
 - Movement of others is the absolute 0x08 only, never 0x09, 0x0a or 0x0b. It is 10 bytes against 7 at most, but
@@ -238,9 +236,9 @@ Goal: measure what the design claims, and report it with the machine and the Age
 Baseline of 8a, commit of `src/` 99ac520: median of 3 runs of `make bench`, with the build lock held so that no other
 build or test job of the machine ran (its usual idle services did). The rows other than `build+join` come from the
 earlier full run, at the same `src/`; `rss at start` is the memory of the server a moment after it started and it can
-still hold the memory of the compilation (99 MiB in one run of `join 1`). `build+join` was measured again alone (three
-runs) after its players were changed, while jobs outside the build lock kept the machine busy (load average 13 on 8
-cores): read its latencies and CPU as worse than on a quiet machine, and not comparable with the rows above.
+still hold the memory of the compilation (99 MiB in one run of `join 1`). `build+join` was measured again, three runs,
+after its players were changed, in the A/B of the snapshot below (the main column, a load average of 3 to 5 on 8
+cores, where the first measure had 13): it is not comparable with the rows above.
 
 Agentica 0.45.2, AMD Ryzen 5 3550H with Radeon Vega Mobile Gfx, 8 cores, median of 3 runs
 
@@ -291,40 +289,45 @@ Agentica 0.45.2, AMD Ryzen 5 3550H with Radeon Vega Mobile Gfx, 8 cores, median 
 | idle 100 | bench cpu (%) | 0 | 0 | 0 |
 | idle 100 | rss (MiB) | 382 | 359 | 432 |
 | idle 100 | peak rss (MiB) | 382 | 359 | 432 |
-| build+join 20+100 | server cpu (%) | 136 | 128 | 138 |
-| build+join 20+100 | bench cpu (%) | 76 | 75 | 79 |
-| build+join 20+100 | rss (MiB) | 263 | 239 | 335 |
-| build+join 20+100 | peak rss (MiB) | 263 | 239 | 335 |
-| build+join 20+100 | joiners level median (ms) | 71 | 65 | 73 |
-| build+join 20+100 | joiners level max (ms) | 191 | 107 | 199 |
-| build+join 20+100 | latency median (ms) | 4 | 3 | 4 |
-| build+join 20+100 | latency p99 (ms) | 39 | 24 | 47 |
-| build+join 20+100 | latency max (ms) | 65 | 54 | 77 |
+| build+join 20+100 | server cpu (%) | 127 | 125 | 137 |
+| build+join 20+100 | bench cpu (%) | 103 | 101 | 105 |
+| build+join 20+100 | rss (MiB) | 304 | 297 | 362 |
+| build+join 20+100 | peak rss (MiB) | 304 | 297 | 362 |
+| build+join 20+100 | joiners level median (ms) | 31 | 31 | 34 |
+| build+join 20+100 | joiners level max (ms) | 69 | 62 | 69 |
+| build+join 20+100 | latency median (ms) | 1 | 1 | 1 |
+| build+join 20+100 | latency p99 (ms) | 7 | 5 | 8 |
+| build+join 20+100 | latency max (ms) | 33 | 30 | 36 |
 | build+join 20+100 | received | 76000 | 76000 | 76000 |
 | build+join 20+100 | sent (% of expected) | 100 | 100 | 100 |
-| build+join 20+100 | send lag p99 (ms) | 7 | 6 | 7 |
+| build+join 20+100 | send lag p99 (ms) | 2 | 2 | 2 |
 
 What it says. A join takes 30 ms of CPU of the server for one player and 3.8 s for 100 at once, the slowest level
 arriving after 761 ms; the memory after 100 joins is 283 to 414 MiB and had not dropped one second after the players
 left. 100 players moving cost a third of a core and a latency that is the 50 ms tick (median 30 ms, p99 56 ms); 400
 edits a second cost 46% of a core and arrive in 1 ms (median); 100 idle players cost under 1% of a core. During
-`build+join` (same load as `edit 20`, plus 100 joins one every 100 ms) the server used 136% of a core against 46%, the
-joiners got the level in 71 ms (median) and 191 ms (slowest), and the 20 builders saw each other's edits at 4 ms median
-and 39 ms p99; every edit arrived (76,000, as in `edit 20`). What the joins did to the latency of the edits is not
-settled by this table, because the load of the machine differed between the two measures.
+`build+join` (same load as `edit 20`, plus 100 joins one every 100 ms) the server used 127% of a core against 46%, the
+joiners got the level in 31 ms (median) and 69 ms (slowest), and the 20 builders saw each other's edits at 1 ms median
+and 7 ms p99; every edit arrived (76,000, as in `edit 20`).
 
 Where the time goes: the profile of the server (`make bench OPTS="--only move --runs 1 --profile FILE"`, with
 `--folded` for stacks) counts VM steps, on one scheduler and with no JIT, so read proportions, not times; the move
 window is the profile of `move 100` minus that of `idle 100`, which has the same joins. Ranked, with what each change
 is expected to give (expectations, not results):
 
-1. A join builds and gzips the 4 MiB level again, with three 4 MiB copies of it. By hand, once (a throwaway script
+1. Done (see the table after this list). A join builds and gzips the 4 MiB level again, with three 4 MiB copies of it. By hand, once (a throwaway script
    that called the join packet builder in one process, timed each step with `Time.monotonic_ns` and read `/proc`
    between rounds): 41 ms a join (`blocks` 4 ms, the u32 prefix and its copy 8 ms, gzip 28 ms), and 400 joins in a loop
    took the process to 620 MiB. In the benchmark, `join 100` takes 3.8 s of CPU, which 100 times 41 ms explains.
    Change: encode the packets of the level once for each version of it (a join takes them from the room; an edit drops
    them; the saver of phase 7 needs the same compressed snapshot). Expected: the CPU of `join 100` down to a fraction
-   of a second, its level median from 440 ms to about 100 ms, and far less memory. Small, low risk.
+   of a second, its level median from 440 ms to about 100 ms, and far less memory. Small, low risk. Made as the final
+   state, not a log: the room keeps the level packets and, for each block changed since, its last 0x06; at 512 changed
+   blocks it builds a new snapshot in a task from its immutable level, and what changes meanwhile is kept for the new
+   one. A join gets the packets and those changes; a loading player keeps one 0x06 per block too, so what the room
+   holds for it is bounded by distinct blocks. The 512 is the size of the compressed flat level (about 5 KiB) in
+   packets of 8 bytes, so what a join sends besides the snapshot stays of the same order; a rebuild costs 41 ms of
+   CPU outside the room.
 2. `Crowds.tick` takes 45% of the steps of the move window; `poses_for` alone takes 33% because it filters the list of
    poses once for each player, n by n. Change: join the poses once and give each player that slice minus its own 10
    bytes. Expected: about a third of the server CPU while players move, and a cost that stops growing with the square
@@ -339,6 +342,37 @@ is expected to give (expectations, not results):
    of up to a tick of latency for edits (now 1 ms); only worth it with more players or edits. Medium size and risk: not
    before 1 to 3.
 
+A/B of improvement 1: the commit of `src/` before it (main) and after it (snapshot), alternated A B A B A B in one
+session with the build lock held, a load average of 3 to 5 on 8 cores, median of 3 runs with the range. The moving
+players cost about 4 points of a core more with the snapshot (36 against 40, and 34 against 38 in a first round); the
+profile counts fewer VM steps, so the likely cause is that the collector runs more often with a heap of 60 MiB than
+with one of 400 (28 collections against 40 in the profile of `move 100`). Edits and `build+join` are not worse.
+
+| scenario | metric | main | snapshot |
+|---|---|---:|---:|
+| join 1 | level median (ms) | 26 (24 to 28) | 1 (0 to 1) |
+| join 1 | server cpu (ms) | 30 (20 to 30) | 0 (0 to 0) |
+| join 20 | level median (ms) | 124 (116 to 127) | 4 (4 to 5) |
+| join 20 | level max (ms) | 169 (148 to 184) | 8 (7 to 9) |
+| join 20 | server cpu (ms) | 810 (800 to 890) | 20 (20 to 40) |
+| join 20 | peak rss (MiB) | 192 (157 to 195) | 38 (38 to 39) |
+| join 100 | level median (ms) | 439 (379 to 446) | 76 (72 to 80) |
+| join 100 | level max (ms) | 736 (651 to 777) | 91 (90 to 99) |
+| join 100 | server cpu (ms) | 3890 (3810 to 3950) | 250 (220 to 280) |
+| join 100 | peak rss (MiB) | 366 (347 to 451) | 43 (42 to 43) |
+| build+join 20+100 | server cpu (%) | 127 (125 to 137) | 104 (94 to 110) |
+| build+join 20+100 | peak rss (MiB) | 304 (297 to 362) | 85 (85 to 85) |
+| build+join 20+100 | joiners level median (ms) | 31 (31 to 34) | 2 (1 to 2) |
+| build+join 20+100 | joiners level max (ms) | 69 (62 to 69) | 42 (38 to 50) |
+| build+join 20+100 | latency median (ms) | 1 (1 to 1) | 1 (1 to 1) |
+| build+join 20+100 | latency p99 (ms) | 7 (5 to 8) | 6 (4 to 12) |
+| build+join 20+100 | latency max (ms) | 33 (30 to 36) | 38 (34 to 38) |
+| edit 20 | server cpu (%) | 47 (41 to 53) | 49 (45 to 59) |
+| edit 20 | latency p99 (ms) | 1 (1 to 2) | 1 (1 to 4) |
+| edit 20 | peak rss (MiB) | 262 (233 to 293) | 59 (59 to 60) |
+| move 100 | server cpu (%) | 36 (35 to 37) | 40 (35 to 40) |
+| move 100 | latency p99 (ms) | 54 (54 to 55) | 54 (54 to 54) |
+| move 100 | peak rss (MiB) | 417 (394 to 499) | 67 (59 to 67) |
 Fine, no work needed: `idle` (no CPU), the room (every one of the 76,000 edits of `edit 20` arrived), the latency of
 poses (median 30 ms and p99 56 ms are the 50 ms tick by design), and the benchmark itself (110% of a core with 100
 players moving, the players on time: 100% sent, lag p99 12 ms).

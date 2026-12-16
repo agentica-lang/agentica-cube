@@ -74,7 +74,9 @@ src/
 ├── app/                       use cases
 │   ├── app.agc                facade
 │   ├── admission.agc          who may join: the version and the name of an identification
-│   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
+│   ├── changes.agc            the final state of the blocks changed since some moment: the last 0x06 of each position
+│   ├── snapshot.agc           the compressed level of a join and the changes since: when a new one is due, what it keeps
+│   ├── join.agc               the flat level, the level packets (made once per snapshot), the packet of the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
 │   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say
@@ -175,9 +177,15 @@ main.agc, tests/            may import everything
   broadcast encoded once. The send functions ignore a failed send: dock closes a client whose outbox passes its cap
   (8 MiB, one cap for everybody, also during the download) or whose write takes 5 seconds, and `on_close` sends the
   leave.
-- Join: a joined player is loading, and nothing from the room reaches it until the connection has handed the
-  identification, the level and its own spawn to dock and cast `ready` (never lost, like an edit); block changes
-  meanwhile are kept, in order, and sent first (`app/crowd.agc` has the rest). Others have their roster id (0 to 126),
+- Join: the room keeps a snapshot, the level packets (0x02, 0x03, 0x04) made at start, and the changes since: the final
+  state of each block, the last 0x06 of its position, never a log (`app/snapshot.agc`, `app/changes.agc`). A join takes
+  the packets and those changes as they are; the room compresses nothing for it. At 512 changed blocks (the size of
+  the compressed flat level in 8-byte packets) the room builds a new snapshot from its immutable level in a task and
+  gets it back as a message: the changes made meanwhile are the changes since the new one, and only one build runs;
+  `terminate` cancels it. A joined player is loading, and nothing from the room reaches it until the connection has
+  handed the identification, the snapshot and its own spawn to dock and cast `ready` (never lost, like an edit); the
+  changes since its snapshot and those made meanwhile are kept as one final state per block, and sent first after its
+  own spawn (`app/crowd.agc` has the rest). Others have their roster id (0 to 126),
   255 is the player itself. One actor, so a despawn (0x0c, sent only for a player that was shown) goes out before the
   spawn that reuses its id.
 - Movement of others: only the absolute 0x08, with the y the client sent. The room collects poses and, every `tick_ms`

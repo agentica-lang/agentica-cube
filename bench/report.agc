@@ -94,6 +94,7 @@ def timed_metrics(plan: Plan.Plan, outcome: Crowd.Outcome) -> List[Metric]
   expected = plan.clients * plan.seconds * Plan.PACKET_RATE
   (
     load +
+    joiners_metrics(plan, outcome) +
     [
       metric(plan, "latency median (ms)", Stats.percentile(outcome.latency_ms, 50)),
       metric(plan, "latency p99 (ms)", Stats.percentile(outcome.latency_ms, 99)),

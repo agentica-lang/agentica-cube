@@ -74,10 +74,10 @@ def test_a_load_that_received_nothing_is_an_error() -> Result[Void]
 end
 
 def test_the_edits_that_arrive_are_exactly_those_due_to_the_other_players() -> Result[Void]
-  due = outcome({0: 40}, 500, 100).with(latency_ms: {1: 20})
+  due = outcome({0: 40}, 500, 100).with(latency_ms: {1: 40})
   try Test.ok?(Report.verify(EDIT, due))
-  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 19})))
-  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 21})))
+  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 39})))
+  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 41})))
   Test.ok?(Report.verify(BUILD, due.with(latency_ms: {1: 99})))
 end
 

@@ -36,6 +36,10 @@ jobs:
           version: 0.45.2
           sha256: 555c458f50780e3edbec2b52cd1f12d37e143191dbca2e8f145d75db4d0b322a
 
+      # The packages of agentica.lock, into deps/.
+      - name: Install
+        run: make install
+
       # Runs the coupling rules first.
       - name: Check
         run: make check

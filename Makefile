@@ -1,9 +1,13 @@
 # Needs agentica (the version of agentica.toml) and rg (ripgrep with PCRE2) on PATH.
 AGC ?= agentica
 COVERAGE_MIN := 80
-SOURCES := src tests scripts
+SOURCES := main.agc src tests scripts
 
-.PHONY: check fmt-check test coverage coupling
+.PHONY: install check fmt-check test coverage coupling run
+
+# The packages of agentica.toml, into deps/ (ignored by git, and not part of check, fmt or coverage).
+install:
+	$(AGC) install
 
 check: coupling
 	$(AGC) check $(SOURCES)
@@ -13,6 +17,10 @@ fmt-check:
 
 test:
 	$(AGC) test tests scripts
+
+# The server on 127.0.0.1:25565; options after OPTS, such as OPTS="--port 0".
+run:
+	$(AGC) main.agc $(OPTS)
 
 # A test run that fails, or a report that is missing or empty, fails the target; src/ files that no test loads count as
 # uncovered (scripts/coverage_gate.agc).
@@ -34,9 +42,10 @@ coupling:
 	$(call forbid,a pure context imports a sibling folder,src/protocol/** src/world/** src/players/**,^(?:import .*|\}) from "\.\./)
 	$(call forbid,config imports a file that is not std,src/config.agc,^(?:import .*|\}) from "(?!std/))
 	$(call forbid,app imports more than protocol and world and players,src/app/**,^(?:import .*|\}) from "\.\./(?!(protocol|world|players)/))
-	$(call forbid,net imports more than app and protocol,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/))
+	$(call forbid,net imports more than app and protocol and config,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/|config"))
 	$(call forbid,storage imports more than world,src/storage/**,^(?:import .*|\}) from "\.\./(?!world/))
 	$(call forbid,a name of I/O in a pure folder,src/protocol/** src/world/** src/players/**,\b(TCP|File|Dir|Path|Actor|Channel|Task|ATS|Random)\.|Time\.now)
+	$(call forbid,dock outside net,src/** !src/net/**,^(?:import .*|\}) from "pkg/dock/)
 	$(call forbid,TCP outside net,src/app/** src/storage/**,\bTCP\.)
 	$(call forbid,File or Dir or Path outside storage,src/app/** src/net/** src/config.agc,\b(File|Dir|Path)\.)
 	$(call forbid,Actor or Channel or Task or ATS outside app and net,src/storage/** src/config.agc,\b(Actor|Channel|Task|ATS)\.)

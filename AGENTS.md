@@ -6,8 +6,10 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ## Status
 
 Implemented: the project skeleton (manifest, Makefile, CI on the organisation's runner, the coverage gate in
-`scripts/`) and the `protocol` context without `movement.agc` and `level_stream.agc`. Everything else is a plan:
-`world`, `players`, `app`, `net`, `storage`, `config.agc` and `main.agc`, the `movement` and `level_stream` modules,
+`scripts/`), the `protocol` context without `movement.agc` and `level_stream.agc`, and phase 1: `config.agc`,
+`main.agc`, the name rule of `players`, `admission.agc` of `app`, and `net` without the writer and the bucket. A client
+connects, identifies and is disconnected with "no world yet". The manual check with ClassiCube is not done. Everything
+else is a plan: `world`, `storage`, the rest of `players`, `app` and `net`, the `movement` and `level_stream` modules,
 and what is marked (planned) below. Do not describe a plan as existing. When a phase lands, remove the mark from what
 it made, in the same change.
 
@@ -16,14 +18,16 @@ it made, in the same change.
 Folders and files marked (planned) do not exist yet.
 
 ```text
-agentica.toml        manifest: name, the Agentica version, [style] max_line_width 119 and blank_line_after_end
-main.agc             (planned) the composition root: config, store, room, server, signals; the only file that sees all
-                     parts
-Makefile             check, fmt-check, test, coverage, coupling (run and bench: planned)
+agentica.toml        manifest: name, the Agentica version, the package `dock`, [style] max_line_width 119 and
+                     blank_line_after_end
+agentica.lock        the exact commit and hash of the packages; deps/ (ignored by git) is made by `make install`
+main.agc             the composition root: config, server, signals (store and room: planned); the only file that sees
+                     all parts
+Makefile             check, fmt-check, test, coverage, coupling, run (bench: planned)
 .github/workflows/ci.yml  coupling, check, fmt-check and coverage on the runner [self-hosted, agentica-lang]
 CHANGELOG.md         (planned) added with the first release, not before
 scripts/             tools written in Agentica: coverage.agc (the gate), coverage_gate.agc and its tests
-src/config.agc       (planned) options and environment into one typed Config with every limit; no I/O but reading them
+src/config.agc       command-line options into one typed Config with every limit; no I/O (environment: not used)
 src/protocol/        context: the Classic wire format, pure, imports nothing of src
   protocol.agc         the facade: what other folders may import
   packets.agc          the packet records and the two enums (client packets, server packets)
@@ -39,33 +43,33 @@ src/world/           (planned) context: blocks and the level, pure
   level.agc            Level: dimensions and rows of blocks; get, set, flat bytes, version
   flat.agc             the flat generator and the spawn point
   store.agc            the Store port: a struct of load and save functions
-src/players/         (planned) context: who is online, pure
+src/players/         context: who is online, pure (roster, pose and chat: planned)
   players.agc          facade
   name.agc             the name rule
-  roster.agc           ids 0 to 126, join, leave, lookup
-  pose.agc             position and orientation, bounds, "did it change"
-  chat.agc             cleaning and splitting of text into lines of 64
-src/app/             (planned) use cases; the only run-time owner of the level and the roster
+  roster.agc           (planned) ids 0 to 126, join, leave, lookup
+  pose.agc             (planned) position and orientation, bounds, "did it change"
+  chat.agc             (planned) cleaning and splitting of text into lines of 64
+src/app/             use cases; the only run-time owner of the level and the roster (the room: planned)
   app.agc              facade
-  room.agc             the room actor: join, leave, move, set_block, say, snapshot, tick
-  outbox.agc           a bounded channel per client and send-or-fail without waiting
-  saver.agc            the task that saves snapshots when the level changed
-src/net/             (planned) driving adapter: TCP
-  net.agc              facade: start, stop, port
-  listener.agc         accept loop and connection limits
-  connection.agc       one client: handshake, then read and dispatch to the room
-  writer.agc           outbox to socket
-  bucket.agc           token bucket (pure, takes the clock): packet, edit and chat rates
+  admission.agc        who may join: the version and the name of an identification
+  room.agc             (planned) the room actor: join, leave, move, set_block, say, snapshot, tick
+  outbox.agc           (planned) a bounded channel per client and send-or-fail without waiting
+  saver.agc            (planned) the task that saves snapshots when the level changed
+src/net/             driving adapter: TCP (writer and bucket: planned)
+  net.agc              facade: start, stop and wait of the server, and its type
+  server.agc           starts dock (accept loop, one task per client, outbox and writer) with our handler
+  connection.agc       the handler, one client: handshake, then (planned) read and dispatch to the room
+  bucket.agc           (planned) token bucket (pure, takes the clock): packet, edit and chat rates
 src/storage/         (planned) driven adapter: the Store port filled
   storage.agc          facade
   memory.agc           a store in memory, for tests and for running without saving
   file.agc             the file format and the atomic write
 tests/               mirrors src/ and the roles of tests
   unit/<context>/      *_test.agc of the pure logic: many cases, fixed byte vectors
-  functional/          (planned) a few tests over a real TCP client, one per key behaviour
+  functional/          a few tests over a real TCP client, one per key behaviour
   support/             hex.agc (vectors as hex), vectors.agc (packets with their bytes), wire.agc (the client side of
-                       the wire: client packets to bytes, server packets from bytes); the TCP test client
-                       (planned)
+                       the wire: client packets to bytes, server packets from bytes); client.agc (a real TCP client
+                       and the server on port 0)
 bench/               (planned) the benchmark program and its clients (phase 8)
 ```
 
@@ -103,7 +107,7 @@ Boundaries, and what was rejected:
 protocol, world, players    import nothing from src (only std/)
 config                      imports nothing from src
 app                         imports protocol, world, players
-net                         imports app, protocol
+net                         imports app, protocol, config, and the package dock (only net imports it)
 storage                     imports world
 main.agc, tests/            may import everything
 ```
@@ -112,30 +116,38 @@ main.agc, tests/            may import everything
   A facade re-exports with `export`. Agentica has no folder privacy (only `private` inside a file), so `make
   coupling` enforces this with `rg -P` searches in the Makefile, each of which must find nothing: a cross-folder
   import that is not the facade, an import out of `src`, a pure folder importing a sibling, `config.agc` importing
-  anything but `std/`, and `app`, `net` and `storage` importing a folder outside their row.
+  anything but `std/`, and `app`, `net` and `storage` importing a folder outside their row, and the package dock
+  imported outside `src/net`. `config` is a leaf with no import from `src`, so `net` may import it: a copy of its
+  struct for `net` would repeat every field.
 - I/O stays at the edge: `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in `src/storage` and
   `bench/`; `Actor`, `Channel`, `Task` and `ATS` only in `src/app`, `src/net` and `main.agc`; `Time.now_ms` only in
   `main.agc`. `make coupling` greps for these names.
 - The rules and the checks change in the same change.
 
-## Who owns what at run time (planned)
+## Who owns what at run time (the room, the outbox and the file are planned)
 
 | State | Context | Owner while running | Others reach it by |
 | --- | --- | --- | --- |
 | the level | world | the room actor | messages; `snapshot` returns a value |
 | roster, ids, poses | players | the room actor | messages |
 | each client's outbox | app | its writer task (reads); room (sends) | `Channel.send` with timeout 0 |
-| a socket | net | the connection task, which opens it | the writer task uses it, never closes |
+| a socket | dock | dock, which closes it once when the handler ends | the handler and its helper task, through `Dock.recv`, `Dock.send` and `Dock.close` |
 | a client's rate buckets | net | the connection task | none |
-| the connection count | net | the listener task | an `ATS` counter the tasks add to |
+| the live connections and their limit | dock | dock's accept loop (`max_connections`; one over it is closed without a reason) | `Dock.stats` |
 | the file on disk | storage | the saver task | none |
 
 Why the room owns both the level and the roster: a join must read the level and register for later changes in one
 step, and one mailbox gives that order for free. Two actors would need a protocol between them. The level is an
 immutable value, so a snapshot costs nothing to take and nobody can change it under a reader.
 
-### Concurrency rules (planned)
+### Concurrency rules (the writer, the room and the saver are planned)
 
+- Built: dock owns the listener and the sockets, and runs our handler (`connection.agc`) in one task per client. Writes
+  go through `Dock.send`, dock's outbox, never to the socket. The whole identification has one deadline: a helper task
+  reads it with `Dock.recv` and the handler waits for it with `Task.await(task, deadline_ms)`, so the pace of the
+  bytes cannot extend it, and cancels the helper when time is up. A failure of the socket ends the session with a log
+  line and no reason packet; only a refusal worded by our code is sent. `Dock.stop` ends the handlers and their
+  helpers; `Dock.wait` makes `main` end when the server ends.
 - Per client two tasks: the connection task (reads, parses, calls the room) and the writer task (drains the outbox).
   The socket's read and write sides do not block each other. The writer is started with `Task.spawn_link` and, when
   it ends, cancels the connection task, so neither is left behind. A crash of the room fails the server: restart
@@ -156,7 +168,7 @@ immutable value, so a snapshot costs nothing to take and nobody can change it un
   path runs in tests through `stop`. Saving writes a temporary file, syncs it and renames it over the old one with
   `Path.replace`, so a crash leaves the old file or the new one.
 
-### Untrusted input (planned)
+### Untrusted input (framing, handshake and connection limits are built; the rest is planned)
 
 Every number here is a field of `Config`, not a constant in code; the defaults are decided in the phases of the
 roadmap.
@@ -164,8 +176,8 @@ roadmap.
 - Framing: a packet's length is fixed by its id, so no length from the wire sizes an allocation. An unknown id
   cannot be skipped and ends the connection. The pending buffer never exceeds one read plus one packet.
 - Handshake: a deadline for the whole identification, then an idle limit. The version must be 7, the name must
-  pass the rule, the key is ignored (and never logged). Connection limits in total and per address
-  (`TCP.remote_address`); players at most 127 (ids 0 to 126).
+  pass the rule, the key is ignored (and never logged). Connection limit in total (dock);
+  players at most 127 (ids 0 to 126).
 - Values: block coordinates are checked against the level, the mode is 0 or 1, the block id against the allowed set;
   a pose is bounded; the id field of 0x08 is ignored (identity is the connection's). Text is printable ASCII only.
   A refused edit is answered with the real block; a refused pose with a teleport.
@@ -226,11 +238,16 @@ roadmap.
 
 ## Commands
 
-- `make coupling` (the dependency rule), `make check` (`coupling` first, then `agentica check src tests scripts`),
+- `make coupling` (the dependency rule), `make check` (`coupling` first, then `agentica check main.agc src tests
+  scripts`),
   `make fmt-check` (`agentica fmt --check`), `make test` (`agentica test tests scripts`), `make coverage` (the tests
   with `--coverage`, then `scripts/coverage.agc` fails under 80% of `src/` and prints the figure per file). They need
   `agentica` and `rg` with PCRE2 on PATH; `AGC=path` picks another Agentica binary.
 - CI (`.github/workflows/ci.yml`) runs `coupling`, `check`, `fmt-check` and `coverage` on the organisation's runner
   (`runs-on: [self-hosted, agentica-lang]`, no GitHub-hosted runner), with the Agentica version of `agentica.toml`
   installed by `agentica-lang/setup-agentica`. The version is pinned in both places and changes in both together.
-- Planned: `make run`, the server on `127.0.0.1:25565`; `make bench` and `make bench-smoke`, phase 8.
+- `make install` (`agentica install`: the packages of `agentica.lock` into `deps/`) runs first, in CI too; `deps/` is
+  not part of check, fmt or coverage.
+- `make run`: the server on `127.0.0.1:25565`; options after `OPTS=`, such as `make run OPTS="--port 0"` (`--help`
+  lists them). It stops cleanly on SIGINT and SIGTERM.
+- Planned: `make bench` and `make bench-smoke`, phase 8.

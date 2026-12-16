@@ -1,0 +1,9 @@
+version = 1
+
+[[package]]
+name = "dock"
+git = "https://github.com/agentica-lang/packages"
+subdir = "dock"
+tag = "dock-0.5.0"
+commit = "a4e9000513b5054636e60f1e96807ba87f7a2378"
+hash = "sha256:e5e80b72ad90b5fb2b8eea011e92a44e01e5f26360416beee0e6dc65ccb45e03"

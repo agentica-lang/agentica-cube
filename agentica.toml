@@ -4,3 +4,6 @@ agentica = "0.45.2"
 [style]
 max_line_width = 119
 blank_line_after_end = true
+
+[dependencies]
+dock = { git = "https://github.com/agentica-lang/packages", tag = "dock-0.5.0", subdir = "dock" }

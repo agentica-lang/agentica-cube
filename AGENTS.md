@@ -58,7 +58,7 @@ src/
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
 │   ├── block.agc              the block ids of the flat level, air, the range a player may create
-│   ├── level.agc              Level: dimensions and rows of blocks, one row per (y, z), in wire order; inside?, get, put
+│   ├── level.agc              Level: dimensions, one row of blocks per (y, z) in wire order; inside?, get, put
 │   ├── edit.agc               Edit and apply: the rules of a block edit, a new level or a refusal
 │   └── flat.agc               the flat generator and the spawn point
 ├── players/                   who is online, pure
@@ -73,7 +73,7 @@ src/
 │   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
-│   └── room.agc               the room actor: owns the level and the crowd; join, ready, leave, move, edit, say, roster
+│   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
     ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler

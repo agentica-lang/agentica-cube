@@ -19,8 +19,8 @@ anti-cheat.
 
 ## Connecting
 
-Run `make install` once on a fresh clone, then `make run`: the server listens on `127.0.0.1:25565` (`make run
-OPTS="--help"` lists the options, among them the port and the level size). In the unmodified
+Run `make install` once on a fresh clone, then `make run`: the server listens on `127.0.0.1:25565`
+(`make run OPTS="--help"` lists the options, among them the port and the level size). In the unmodified
 [ClassiCube](https://github.com/ClassiCube/ClassiCube) launcher choose Direct Connect, enter `127.0.0.1:25565`, any
 username and an empty mppass.
 

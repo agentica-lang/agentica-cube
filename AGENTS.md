@@ -24,7 +24,8 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   `agentica-lang/setup-agentica`.
 - Unit tests of the pure logic, many, with edge cases, in `tests/unit/<context>/`, mirroring `src/`; fixed byte
   vectors written by hand from the wire table, not from the encoder's output (`tests/support/vectors.agc`), one named
-  case per vector. Every packet has a round trip test (decode of encode) over the same vectors. Compressed bytes are never compared: decompress and compare the blocks.
+  case per vector. Every packet has a round trip test (decode of encode) over the same vectors. Compressed
+  bytes are never compared: decompress and compare the blocks.
 - Functional tests, few, one per key behaviour, in `tests/functional/`: the test starts the server on port 0 in the
   process and talks to it over a real TCP client from `tests/support/`. Hermetic: 127.0.0.1, no network, no keys,
   files only in a folder the test makes and removes. The handshake test sends hand-written bytes, not the project's

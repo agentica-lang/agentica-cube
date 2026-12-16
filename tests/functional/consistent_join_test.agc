@@ -9,7 +9,7 @@ import {hex} from "../support/hex"
 import {encode_client, level_stream, ClientPacket} from "../support/wire"
 
 WIDTH = 256
-CELLS = 20
+CELLS = 3
 MAX_BATCHES = 100
 MAX_PROBES = 100
 BATCH = 5

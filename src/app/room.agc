@@ -35,14 +35,11 @@ module Room
       crowd: Crowds.new_crowd(),
       senders: {},
       snapshot: Snapshots.new(Join.level_packets(level)),
-      build: none,
       tick_ms: tick_ms,
     )
 
     timeout = Actor.Timeout(after_ms: &period, handle: &tick, kind: Actor.TimeoutKind.Deadline)
-    Actor.start(
-      Actor.Behaviour(init: -> { state }, handle: &handle, terminate: some(&cancel_build), timeout: some(timeout)),
-    )
+    Actor.start(Actor.Behaviour(init: -> { state }, handle: &handle, timeout: some(timeout)))
   end
 
   ## The refusal is worded for the player; an error is a room that does not answer. `send` writes bytes to the client:
@@ -96,7 +93,6 @@ module Room
     crowd: Crowds.Crowd
     senders: Map[Int, Fn[Bytes, Void]]
     snapshot: Snapshots.Snapshot
-    build: Optional[Task[Void]]
     tick_ms: Int
   end
 
@@ -124,8 +120,7 @@ module Room
       Msg.Move(conn, pose) -> Actor.continue(state.with(crowd: Crowds.move(state.crowd, conn, pose)))
       Msg.Edit(conn, edit) -> Actor.continue(edited(state, conn, edit))
       Msg.Say(conn, text) -> Actor.continue(sent(state, Crowds.say(state.crowd, conn, text)))
-      Msg.Renewed(level) ->
-        Actor.continue(renewing(state.with(snapshot: Snapshots.renewed(state.snapshot, level), build: none)))
+      Msg.Renewed(level) -> Actor.continue(renewing(state.with(snapshot: Snapshots.renewed(state.snapshot, level))))
       Msg.Roster(reply) ->
         Actor.reply(reply, Crowds.roster(state.crowd))
         Actor.continue(state)
@@ -186,8 +181,8 @@ module Room
     return state if not Snapshots.due?(state.snapshot)
 
     inbox: Channel[Msg] = Actor.inbox()
-    build = Task.spawn(&build_level, Build(level: state.level, room: inbox.address))
-    state.with(snapshot: Snapshots.building(state.snapshot), build: some(build))
+    Task.spawn(&build_level, Build(level: state.level, room: inbox.address))
+    state.with(snapshot: Snapshots.building(state.snapshot))
   end
 
   def build_level(job: Build) -> Void
@@ -198,13 +193,6 @@ module Room
         ok(_) -> waiting = false
         error(e) -> waiting = e.is_a?("channel.timeout")
       end
-    end
-  end
-
-  def cancel_build(state: State) -> Void
-    case state.build
-      some(build) -> Task.cancel(build)
-      none -> nil
     end
   end
 

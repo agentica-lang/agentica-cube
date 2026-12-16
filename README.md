@@ -13,6 +13,25 @@ can do for networking: many connections, each with its own tasks, around one sha
 - Measured side by side with cserver and MCGalaxy on the same load
   ([comparison](docs/benchmarks.md#compared-with-cserver-and-mcgalaxy)).
 
+## How it compares
+
+The same benchmark against [cserver](https://github.com/igor725/cserver) (C) and
+[MCGalaxy](https://github.com/ClassiCube/MCGalaxy) (C#, .NET 8), on one laptop, median of 3 runs:
+
+| | agentica-cube | cserver | MCGalaxy |
+| --- | ---: | ---: | ---: |
+| 100 players join at once: time to get the level, median | **39 ms** | 7772 ms | 988 ms |
+| 400 edits a second: latency p99 | **1 ms** | 47 ms | 42 ms |
+| the same edits while 100 more join: latency p99 | **2 ms** | 63 ms | 40 ms |
+| 100 players move: CPU (% of a core) | 36 | **10** | 44 |
+| 400 edits a second: CPU (% of a core) | 62 | **2** | 25 |
+| peak memory (MiB) | 57–99 | **6–38** | 69–81 |
+
+agentica-cube joins and answers edits much faster; cserver uses far less CPU and memory in steady play, but
+compresses the level once per joining player, so 100 joins cost it 4.1 s of CPU against 0.23 s here. The settings
+changed for fairness, and why cserver's latency is what it is, are in
+[the comparison](docs/benchmarks.md#compared-with-cserver-and-mcgalaxy).
+
 ## Run it
 
 You need `make`, the system SQLite (`libsqlite3.so.0`) and

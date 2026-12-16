@@ -1,7 +1,8 @@
 import Classic from "../../../src/world/classic"
 import World from "../../../src/world/world"
 
-# The sha256 of the blocks of ClassiCube's own Generator.c, built apart from the project, at each seed and size.
+# The sha256 of the blocks of ClassiCube's own Generator.c, built apart from the project, at each seed and size. They
+# are those of x86-64 with glibc: another libm may round a sine differently.
 def digest(level: World.Level) -> String = OpenSSL.Digest.hexencode(OpenSSL.Digest.sha256(World.blocks(level)))
 
 def made(seed: Int, width: Int, height: Int, length: Int) -> String

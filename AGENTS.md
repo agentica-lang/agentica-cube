@@ -74,7 +74,7 @@ src/
 │   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message shows others as `?`
 ├── world/                     blocks and the level, pure (the native call of the classic generator apart)
 │   ├── world.agc              facade
-│   ├── block.agc              the block ids of the flat level, air, the range a player may create
+│   ├── block.agc              the block ids that the code names, air, the range a player may create
 │   ├── level.agc              Level: dimensions, one row of blocks per (y, z) in wire order; inside?, get, put,
 │   │                          row_of, rows_at, restore (a level read from outside, checked)
 │   ├── edit.agc               Edit and apply: the rules of a block edit, a new level or a refusal
@@ -94,10 +94,10 @@ src/
 │   ├── admission.agc          who may join: the version and the name of an identification
 │   ├── changes.agc            the final state of the blocks changed since some moment: the last 0x06 of each position
 │   ├── snapshot.agc           the compressed level of a join and the changes since: when a new one is due, what it keeps
-│   ├── join.agc               the flat level, the level packets (made once per snapshot), the packet of the own spawn
+│   ├── join.agc               the level packets (made once per snapshot), the packet of the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
-│   ├── opening.agc            the level of a start: the saved one, or the flat one made and created in the store
+│   ├── opening.agc            the level of a start: the saved one, or a new one made and created in the store
 │   ├── saver.agc              the saver task: asks the room for the changed rows, saves them, once more at stop
 │   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say,
 │                              handover
@@ -210,9 +210,9 @@ main.agc, tests/            may import everything
   leave.
 - Join: the room keeps a snapshot, the level packets (0x02, 0x03, 0x04) made at start, and the changes since: the final
   state of each block, the last 0x06 of its position, never a log (`app/snapshot.agc`, `app/changes.agc`). A join takes
-  the packets and those changes as they are; the room compresses nothing for it. At 512 changed blocks (the size of
-  the compressed flat level in 8-byte packets) the room builds a new snapshot from its immutable level in a task and
-  gets it back as a message: the changes made meanwhile are the changes since the new one, and only one build runs; a
+  the packets and those changes as they are; the room compresses nothing for it. At 512 changed blocks (4 KiB of
+  8-byte packets, under the 5 KiB of the compressed flat level, the smallest snapshot) the room builds a new snapshot
+  from its immutable level in a task and gets it back as a message: the changes made meanwhile are the changes since the new one, and only one build runs; a
   build that finds the room gone ends. A joined player is loading, and nothing from the room reaches it until the
   connection has handed the identification, the snapshot and its own spawn to dock and cast `ready` (never lost, like
   an edit); the changes since its snapshot and those made meanwhile are kept as one final state per block, and sent
@@ -266,9 +266,9 @@ main.agc, tests/            may import everything
   (`native/`; hills, caves, ore, water, lava, beaches, flowers and trees), with `--seed N`, an integer of 32 bits (a
   random one without it; refused with `flat`). The same seed and size give the same level, and the log line "world
   created" says the generator and the seed. The seed is not stored: a saved world wins over the generator, the seed and
-  the size. The C keeps its state in globals, so one generation runs at a time: the server makes one, at start. A
-  level that cannot be allocated fails the start. The spawn is the middle column, above its highest block that is not
-  air (over water when that is water; at the height of the level when the column is full).
+  the size (an info line says so for a classic start). The C keeps its state in globals, so one generation runs at a
+  time: the server makes one, at start. The spawn is the middle column, above its highest block that is not air (over
+  water when that is water; at the height of the level when the column is full).
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason
   packet when it can and logs the reason.

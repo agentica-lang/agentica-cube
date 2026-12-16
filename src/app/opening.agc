@@ -14,6 +14,10 @@ def level(store: World.Store, generator: World.Generator, width: Int, height: In
         Logger.info("the saved size wins over the options", {"options": "#{width}x#{height}x#{length}"})
       end
 
+      if classic?(generator)
+        Logger.info("the saved world wins over --generator and --seed")
+      end
+
       ok(kept)
     none ->
       made = World.generate(generator, width, height, length)
@@ -24,6 +28,13 @@ def level(store: World.Store, generator: World.Generator, width: Int, height: In
 end
 
 private
+
+def classic?(generator: World.Generator) -> Bool
+  case generator
+    World.Generator.Flat -> false
+    World.Generator.Classic(_) -> true
+  end
+end
 
 def created(generator: World.Generator, level: World.Level) -> Map[String, String]
   case generator

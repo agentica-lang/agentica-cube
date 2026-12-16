@@ -3,7 +3,6 @@
 #include "Generator.h"
 
 struct W World;
-int Gen_OutOfMemory;
 struct GameVersion Game_Version = { 9 };
 
 void World_SetDimensions(int width, int height, int length) {

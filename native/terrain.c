@@ -10,12 +10,6 @@ static an_term classic(an_env *env, int argc, const an_term *argv) {
     if (!an_get_int(env, argv[i], &numbers[i])) return an_badarg(env, i);
 
   Gen_Start(&NotchyGen, (int)numbers[0], (int)numbers[1], (int)numbers[2], (int)numbers[3]);
-  if (Gen_OutOfMemory) {
-    Gen_OutOfMemory = 0;
-    free(Gen_Blocks);
-    return an_raise(env, "not enough memory to generate the terrain");
-  }
-
   an_term blocks = an_bytes(env, (const char *)Gen_Blocks, World.Volume);
   free(Gen_Blocks);
   return blocks;

@@ -1,4 +1,4 @@
-## The block ids of the flat level.
+## The block ids that the code names.
 
 STONE = 1
 GRASS = 2

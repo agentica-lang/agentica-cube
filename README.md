@@ -3,15 +3,15 @@
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
 
-Players connect with the ClassiCube client, build in one level, flat or with terrain, see each other move and chat. The level is saved
-in a SQLite file and loaded again at start. Rules for contributors: [AGENTS.md](AGENTS.md).
+Players connect with the ClassiCube client, build in one level, flat or with terrain, see each other move and chat.
+The level is saved in a SQLite file and loaded again at start. Rules for contributors: [AGENTS.md](AGENTS.md).
 
 The purpose is to show what Agentica can do for networking: many TCP connections, each with its own tasks, one owner
 for the shared world, bounded queues, and a server that stays responsive when a client is slow.
 
 ## Scope
 
-The first version speaks Minecraft Classic 0.30, protocol version 7: connect, receive a generated flat world, move,
+The first version speaks Minecraft Classic 0.30, protocol version 7: connect, receive a generated world, move,
 place and break blocks, see other players, chat, keep the world across restarts, and be measured under many clients.
 Not in it: CPE (Classic Protocol Extensions), public authentication and the server list, web client support (see
 "Later" in [ROADMAP.md](ROADMAP.md), which has the phases). Never in scope: graphics code (the client does that) and
@@ -26,7 +26,7 @@ username and an empty mppass.
 
 The world is saved in `world.db` in the working folder (`--world FILE` chooses another; `--world :memory:` saves
 nothing), a few seconds after a change and when the server stops. It needs the system `libsqlite3.so.0`. One server
-holds the file: a second one on it does not start. To start again from a flat level, stop the server and delete the
+holds the file: a second one on it does not start. To start again from a new world, stop the server and delete the
 file. The world saved wins over `--width`, `--height`, `--length`, `--generator` and `--seed`.
 
 A new world is flat by default. `--generator classic` makes one with hills, caves, ore, water, lava, beaches, flowers and

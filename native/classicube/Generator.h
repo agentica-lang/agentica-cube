@@ -41,9 +41,9 @@ extern struct GameVersion Game_Version;
 void World_SetDimensions(int width, int height, int length);
 #define World_NewMap() ((void)0)
 
-/* The generator runs to its end inside Gen_Start, in the calling thread. Out of memory is told by a flag. */
-extern int Gen_OutOfMemory;
-#define Window_ShowDialog(title, text) (Gen_OutOfMemory = 1)
+/* The generator runs to its end inside Gen_Start, in the calling thread. A level is at most 16 MiB, so memory is not
+   refused. */
+#define Window_ShowDialog(title, text) ((void)0)
 #define GeneratingScreen_Show() ((void)0)
 #define Thread_Run(handle, run, stack, name) ((void)(handle), (void)(stack), (void)(name), (run)())
 #define Thread_Detach(handle) ((void)(handle))

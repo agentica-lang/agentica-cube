@@ -127,11 +127,21 @@ server share the machine, and cserver's numbers include the shim.
 
 ## What could be faster
 
-From a profile with 100 players moving. Not done: with at most 127 players there is room to spare.
+A profile with 100 players moving (Agentica 0.46.0) showed three costs of our own code, now done. Each row is the full
+run after the change, median of 3 runs, on the same machine; the first row is the comparison above.
 
-1. `Crowds.poses_for` filters the list of poses once for each player (a third of the steps). Joining them once and
-   leaving out each player's own 10 bytes would stop the cost from growing with the square of the players.
-2. `decode_pose` reads each number through `Binary.read_i16_be` (a fifth of the steps). Reading the two bytes directly
-   would be cheaper.
-3. Each edit is one send for each player. Gathering those of a tick would save much of that CPU, and cost up to 50 ms
-   of latency.
+| After | move 100: CPU (% of a core) | steps of the server in the profile of move 100 |
+| --- | ---: | ---: |
+| the comparison above | 36 | |
+| the tick joins the poses once and sends a mover the bytes before and after its own | 33 | 29.1 million |
+| the shorts and bytes of a frame are read by index, not through `std/binary` | 32 | 24.8 million |
+| they are written the same way, and a teleport (0x08) is one list of its 10 bytes | 32 | 23.3 million |
+
+- The tick filtered the list of poses once for each player, a third of the steps, growing with the square of the
+  players; it is now 2%. Reading a pose went from a fifth of the steps to 6%, writing the teleports from 13% to 7%.
+- The CPU falls less than the steps: at this load most of it is outside them (native calls, the collector, system
+  calls, dock's outbox). Latency and memory did not change. The first table and the Agentica column of the
+  comparison are from before these changes.
+
+Left: each edit is one send for each player. Gathering those of a tick would save much of that CPU, and cost up to
+50 ms of latency.

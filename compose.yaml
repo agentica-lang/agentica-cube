@@ -1,8 +1,8 @@
 # The server on port 25565: docker compose up -d
 #
 # WARNING: the server has no passwords (docs/limits.md), and this file publishes the port on every interface of the
-# host, so anybody who reaches the machine can join and build. To keep it on this machine, write
-# "127.0.0.1:25565:25565" below.
+# host, so anybody who reaches the machine can join and build. Docker publishes ports around host firewalls such as
+# ufw, so a rule there does not close it. To keep it on this machine, write "127.0.0.1:25565:25565" below.
 services:
   cube:
     build: .

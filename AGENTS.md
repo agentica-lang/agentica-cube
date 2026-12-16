@@ -5,18 +5,20 @@ way: [docs/design.md](docs/design.md). The packets and the wire facts: [docs/pro
 
 ## Run
 
-- Needs Agentica 0.45.2 (pinned in `agentica.toml`, in `.github/workflows/ci.yml` and in the `Dockerfile`, change all
-  three together), `make` and `rg` with PCRE2 on PATH, the system SQLite (`libsqlite3.so.0`) and a C compiler (Agentica
-  builds `native/` the first time it runs and keeps the result); `AGC=path` makes `make` use another Agentica binary.
+- Needs Agentica 0.45.2 (pinned in `agentica.toml`, in `.github/workflows/ci.yml`, and in the `Dockerfile` as
+  `AGENTICA_VERSION` with the SHA-256 of its two archives, `AGENTICA_SHA256_AMD64` and `AGENTICA_SHA256_ARM64`, from the
+  `SHA256SUMS` of the release; change all of them together), `make` and `rg` with PCRE2 on PATH, the system SQLite
+  (`libsqlite3.so.0`) and a C compiler (Agentica builds `native/` the first time it runs and keeps the result);
+  `AGC=path` makes `make` use another Agentica binary.
 - `make install` (`agentica install`) fetches the packages of `agentica.lock` into `deps/` (ignored by git, not part of
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
   `--generator`, `--seed`, `--ping-ms`, `--idle-ms`, `--packet-rate`, `--world`, `--save-ms`); `make run OPTS="--port 0"` takes a free port.
   Ctrl-C or SIGTERM stops it.
-- `docker compose up -d` runs the server from the `Dockerfile` (`docs/running.md`); the image builds `native/` ahead, so
-  it has no compiler, and the CI job `docker` joins it with `.github/docker_handshake.py`. A change to `native/` or to
-  the packages needs no Dockerfile edit.
+- `docker compose up -d` runs the server from the `Dockerfile` (`docs/running.md`); the image builds `native/` ahead,
+  so it has no compiler, and the CI job `docker` joins it with `.github/docker_handshake.py`. A new top-level file or
+  folder that `main.agc` needs at runtime needs a `COPY` in the `Dockerfile` (today `main.agc`, `src/` and `native/`).
 - The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
   run that must leave no file use it).
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,

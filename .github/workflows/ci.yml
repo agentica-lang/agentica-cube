@@ -79,7 +79,7 @@ jobs:
           load: true
           tags: agentica-cube:latest
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=max,ignore-error=true
 
       # The terrain generator is C code that the image built ahead; --generator classic loads it.
       - name: Start the server
@@ -91,13 +91,31 @@ jobs:
           EOF
           docker compose -f compose.yaml -f "$RUNNER_TEMP/compose.ci.yaml" up -d --no-build
 
-      - name: Handshake
-        run: python3 .github/docker_handshake.py 127.0.0.1 25565
+      # The name proves that the options of command reach the server; the block is saved when the server stops.
+      - name: Handshake and place a block
+        run: python3 .github/docker_handshake.py 127.0.0.1 25565 --name ci --set-block 10 40 10 20
+
+      - name: Restart and find the block
+        run: |
+          docker compose restart
+          python3 .github/docker_handshake.py 127.0.0.1 25565 --name ci --expect-block 10 40 10 20
+
+      # Another HOME is another key of the bytecode cache of the image, so the program is compiled again and the native
+      # modules must still be found in the cache of the build, with no compiler in the image.
+      - name: Start with a cold bytecode cache
+        run: |
+          docker run -d --name cold -p 25566:25565 -e HOME=/tmp/h agentica-cube:latest \
+            --generator classic --seed 2 --name ci
+          python3 .github/docker_handshake.py 127.0.0.1 25566 --name ci
 
       - name: Container logs
         if: always()
-        run: docker compose logs --no-color
+        run: |
+          docker compose logs --no-color
+          docker logs cold || true
 
-      - name: Stop the server
+      - name: Stop the servers
         if: always()
-        run: docker compose down -v
+        run: |
+          docker rm -f -v cold || true
+          docker compose down -v

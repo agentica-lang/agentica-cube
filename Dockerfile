@@ -1,39 +1,54 @@
 # The server, without installing Agentica: docker compose up -d (see compose.yaml).
-# AGENTICA_VERSION is the version of agentica.toml (also pinned in the CI): change them together.
+# AGENTICA_VERSION is the version of agentica.toml (also pinned in the CI), with the SHA-256 of its two Linux archives
+# (the SHA256SUMS of the release): change them together.
 
 ARG DEBIAN_IMAGE=debian:trixie-20261123-slim
 
 FROM ${DEBIAN_IMAGE} AS build
 ARG AGENTICA_VERSION=0.45.2
+ARG AGENTICA_SHA256_AMD64=555c458f50780e3edbec2b52cd1f12d37e143191dbca2e8f145d75db4d0b322a
+ARG AGENTICA_SHA256_ARM64=27971c89867f2f96aaffee082aa99a27ac944dcf61eaa93e8134d3901de7ecf5
 ARG TARGETARCH
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git gcc libc6-dev make libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# The release archive, checked against the SHA256SUMS of the release: a mismatch fails the build.
+# The release archive, checked against the hash pinned here and against the SHA256SUMS of the release: a mismatch of
+# either fails the build.
 RUN set -eu; \
-    case "${TARGETARCH}" in amd64) platform=linux-x86_64 ;; arm64) platform=linux-arm64 ;; \
+    case "${TARGETARCH}" in \
+      amd64) platform=linux-x86_64; sha256="${AGENTICA_SHA256_AMD64}" ;; \
+      arm64) platform=linux-arm64; sha256="${AGENTICA_SHA256_ARM64}" ;; \
       *) echo "no Agentica release for ${TARGETARCH}" >&2; exit 1 ;; esac; \
     archive="agentica-${AGENTICA_VERSION}-${platform}.tar.gz"; \
     base="https://github.com/agentica-lang/agentica/releases/download/${AGENTICA_VERSION}"; \
     cd /tmp; \
     curl -fsSL -o "${archive}" "${base}/${archive}"; \
     curl -fsSL -o SHA256SUMS "${base}/SHA256SUMS"; \
+    echo "${sha256}  ${archive}" | sha256sum -c -; \
     grep -F "  ${archive}" SHA256SUMS | sha256sum -c -; \
     mkdir /opt/agentica; \
     tar -xzf "${archive}" --strip-components=1 -C /opt/agentica; \
     rm -f "${archive}" SHA256SUMS
 
-# Agentica keys a built native module by the path of its C compiler, so both stages use the same path: a wrapper of gcc
-# here, and a stub in the runtime stage, which has no compiler and finds the module already built.
-RUN printf '#!/bin/sh\nexec gcc "$@"\n' > /usr/local/bin/cc-agentica && chmod 0755 /usr/local/bin/cc-agentica
+# Agentica names a built native module by the path of the C compiler (CC) and the first lines of `cc --version` and
+# `cc -dumpmachine`. The runtime stage has no compiler, so it gets a stub at the same path that gives the same two
+# answers and fails every other call: the module is found in the cache even when the program is compiled again.
+RUN printf '#!/bin/sh\nexec gcc "$@"\n' > /usr/local/bin/cc-agentica \
+    && chmod 0755 /usr/local/bin/cc-agentica \
+    && mkdir -p /opt/cc-stub/share \
+    && gcc --version | head -n 1 > /opt/cc-stub/share/version \
+    && gcc -dumpmachine > /opt/cc-stub/share/machine \
+    && printf '#!/bin/sh\ncase "$1" in\n  --version) cat /usr/local/share/cc-stub/version ;;\n  -dumpmachine) cat /usr/local/share/cc-stub/machine ;;\n  *) echo "no C compiler in this image" >&2; exit 1 ;;\nesac\n' > /opt/cc-stub/cc-agentica \
+    && chmod 0755 /opt/cc-stub/cc-agentica
 
 RUN useradd --system --uid 10001 --create-home cube \
     && mkdir /app /opt/cache \
     && chown cube:cube /app /opt/cache
 
 ENV PATH=/opt/agentica/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    HOME=/home/cube \
     CC=/usr/local/bin/cc-agentica \
     XDG_CACHE_HOME=/opt/cache
 
@@ -60,18 +75,18 @@ FROM ${DEBIAN_IMAGE}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/* \
-    && printf '#!/bin/sh\ncase "$1" in --version) echo "no C compiler in this image" ;; *) echo "no C compiler in this image" >&2; exit 1 ;; esac\n' \
-        > /usr/local/bin/cc-agentica \
-    && chmod 0755 /usr/local/bin/cc-agentica \
-    && useradd --system --uid 10001 cube \
+    && useradd --system --uid 10001 --create-home cube \
     && mkdir /data \
     && chown cube:cube /data
 
 COPY --from=build /opt/agentica /opt/agentica
+COPY --from=build /opt/cc-stub/cc-agentica /usr/local/bin/cc-agentica
+COPY --from=build /opt/cc-stub/share /usr/local/share/cc-stub
 COPY --from=build --chown=cube:cube /opt/cache /opt/cache
 COPY --from=build --chown=cube:cube /app /app
 
 ENV PATH=/opt/agentica/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    HOME=/home/cube \
     CC=/usr/local/bin/cc-agentica \
     XDG_CACHE_HOME=/opt/cache
 
@@ -83,5 +98,7 @@ EXPOSE 25565
 # The options of the server go after it: docker run IMAGE --name "My world" --generator classic
 ENTRYPOINT ["agentica", "main.agc", "--host", "0.0.0.0", "--world", "/data/world.db"]
 
+# Looks for a socket listening on port 25565 (63DD in hex), with no connection: a connection that sends nothing is a
+# line of the log. With another --port, build the image with this line changed.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/25565"]
+    CMD ["grep", "-q", ":63DD 00000000:0000 0A", "/proc/net/tcp"]

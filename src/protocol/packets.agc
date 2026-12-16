@@ -1,5 +1,7 @@
 ## The packets of the Classic wire format as values.
 
+CLASSIC_VERSION = 7
+
 struct Identification
   version: Int
   name: String

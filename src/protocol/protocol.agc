@@ -5,6 +5,7 @@ import Encode from "encode"
 import Frame from "frame"
 import Packets from "packets"
 
+export Packets.CLASSIC_VERSION
 export Packets.Identification
 export Packets.BlockEdit
 export Packets.ClientPose

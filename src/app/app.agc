@@ -19,6 +19,7 @@ export Rooms.Entry
 export Savers.Saver
 export Savers.Handover
 export Openings.level
+export World.Generator
 export World.Level
 export World.Store
 export World.Edit

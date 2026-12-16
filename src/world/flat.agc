@@ -1,15 +1,9 @@
-## The flat generator and the spawn point.
+## The flat generator.
 
 import Block from "block"
 import {Level} from "level"
 
 DIRT_DEPTH = 3
-
-struct Spawn
-  x: Int
-  y: Int
-  z: Int
-end
 
 ## Grass at half the height, dirt under it, stone under that, air above. The height is at least 2.
 def generate(width: Int, height: Int, length: Int) -> Level
@@ -24,9 +18,6 @@ def generate(width: Int, height: Int, length: Int) -> Level
 
   Level(width: width, height: height, length: length, rows: rows)
 end
-
-## The centre of the level, standing on the grass.
-def spawn(level: Level) -> Spawn = Spawn(x: level.width / 2, y: surface(level.height) + 1, z: level.length / 2)
 
 private
 

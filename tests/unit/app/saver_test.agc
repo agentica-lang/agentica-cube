@@ -41,7 +41,7 @@ def recorded(
   ok()
 end
 
-def level() -> World.Level = World.generate(2, 4, 3)
+def level() -> World.Level = World.generate(World.Generator.Flat, 2, 4, 3)
 
 # The hand-overs the test queued, one for each call; an empty one when none is left. `calls` counts the calls.
 def handing(queue: Channel[Set[Int]], calls: Channel[Bool]) -> Fn[Result[App.Handover]]

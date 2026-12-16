@@ -38,6 +38,10 @@ def test_the_default_level_is_kept() -> Result[Void]
   over_a_file("sqlite-default") do |open| Contract.the_default_level_of_four_mebibytes_is_kept(open) end
 end
 
+def test_a_classic_level_is_kept() -> Result[Void]
+  over_a_file("sqlite-classic") do |open| Contract.a_classic_level_is_kept(open) end
+end
+
 # What the store says of a file that is not a world; the file is the same afterwards.
 def refused(path: String) -> Result[String]
   before = try File.sha256(path)
@@ -91,7 +95,7 @@ def test_a_world_of_another_schema_version_is_refused_and_left_alone() -> Result
   within("sqlite-version") do |folder|
     path = "#{folder}/world.db"
     store = try Storage.open(path)
-    try store.create.call(World.generate(4, 10, 6))
+    try store.create.call(World.generate(World.Generator.Flat, 4, 10, 6))
     store.close.call()
     try raw(path, ["PRAGMA user_version = 2"])
     message = try refused(path)
@@ -103,7 +107,7 @@ def test_a_world_with_a_missing_or_short_row_is_refused_and_left_alone() -> Resu
   within("sqlite-rows") do |folder|
     path = "#{folder}/world.db"
     store = try Storage.open(path)
-    try store.create.call(World.generate(4, 10, 6))
+    try store.create.call(World.generate(World.Generator.Flat, 4, 10, 6))
     store.close.call()
     try raw(path, ["DELETE FROM level_rows WHERE number = 7"])
     missing = try refused(path)
@@ -144,7 +148,7 @@ def test_a_second_store_on_the_file_does_not_open_and_the_first_goes_on() -> Res
   within("sqlite-two") do |folder|
     path = "#{folder}/world.db"
     first = try Storage.open(path)
-    try first.create.call(World.generate(4, 10, 6))
+    try first.create.call(World.generate(World.Generator.Flat, 4, 10, 6))
     second = Storage.open(path)
     try Test.assert(not second.ok?, "the file is taken")
     try Test.assert(second.message.include?("is another server using it?"), second.message)

@@ -1,8 +1,9 @@
 ## The blocks and the level: what the other folders may import.
 
 import Edits from "edit"
-import Flat from "flat"
+import Generators from "generator"
 import Levels from "level"
+import Spawns from "spawn"
 import Stores from "store"
 
 export Levels.Level
@@ -15,6 +16,7 @@ export Levels.restore
 export Stores.Store
 export Edits.Edit
 export Edits.apply
-export Flat.Spawn
-export Flat.generate
-export Flat.spawn
+export Generators.Generator
+export Generators.generate
+export Spawns.Spawn
+export Spawns.spawn

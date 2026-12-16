@@ -3,8 +3,9 @@
 import Logger from "std/logger"
 import World from "../world/world"
 
-## The saved level, whatever its size; or the flat level of this size, which is saved at once when nothing was.
-def level(store: World.Store, width: Int, height: Int, length: Int) -> Result[World.Level]
+## The saved level, whatever its size and how it was made; or a new level of the generator and of this size, which is
+## saved at once when nothing was.
+def level(store: World.Store, generator: World.Generator, width: Int, height: Int, length: Int) -> Result[World.Level]
   saved = try store.load.call()
   case saved
     some(kept) ->
@@ -15,14 +16,21 @@ def level(store: World.Store, width: Int, height: Int, length: Int) -> Result[Wo
 
       ok(kept)
     none ->
-      made = World.generate(width, height, length)
+      made = World.generate(generator, width, height, length)
       try store.create.call(made)
-      Logger.info("world created", {"size": size(made)})
+      Logger.info("world created", created(generator, made))
       ok(made)
   end
 end
 
 private
+
+def created(generator: World.Generator, level: World.Level) -> Map[String, String]
+  case generator
+    World.Generator.Flat -> {"size": size(level), "generator": "flat"}
+    World.Generator.Classic(seed) -> {"size": size(level), "generator": "classic", "seed": "#{seed}"}
+  end
+end
 
 def size(level: World.Level) -> String = "#{level.width}x#{level.height}x#{level.length}"
 

@@ -380,6 +380,41 @@ Fine, no work needed: `idle` (no CPU), the room (every one of the 76,000 edits o
 poses (median 30 ms and p99 56 ms are the 50 ms tick by design), and the benchmark itself (110% of a core with 100
 players moving, the players on time: 100% sent, lag p99 12 ms).
 
+## Terrain from a seed (done)
+
+Goal: a new world with hills, caves, ore, water, lava, beaches, flowers and trees, the same for the same seed.
+
+- Decided (owner): ClassiCube's generator, in C through an `extern module` written by hand (no native-gen), not a
+  port and not one of our own; a minimal `Generator.h`; flat stays the default. Its code is in `native/classicube/`
+  (BSD 3-clause, commit `47cca1b`), the one exception to "copy no code from the references".
+- Done: `--generator flat|classic` and `--seed N` (32 bits, random without it, refused with `flat`). `world/classic.agc`
+  makes the rows of a `Level` from the bytes of the native call, `world/generator.agc` chooses, `app/opening.agc` logs
+  the generator and the seed at "world created". The seed is not saved; a saved world wins. The spawn is now the first
+  place above the highest block that is not air in the middle column (the flat one is where it was).
+- Checked: the blocks are the same as those of ClassiCube's own `Generator.c` and `ExtMath.c` built apart, at 70
+  seeds and sizes; the C files ran under `-fsanitize=address,undefined` at the smallest and largest sizes, with
+  seeds 0, -1, the largest and the smallest, widths different from lengths and sizes that are not powers of two.
+- Found: in a low level ClassiCube's mushroom planting reads (and may write) up to 4 layers above the blocks: in a
+  64 x 64 level with 40 seeds it failed up to a height of 19, and not at 20 or more in the runs made. Generator.c is
+  not changed: `Generator.h` allocates the blocks with 5 layers more, zeroed, and the caller keeps the first
+  `width * height * length` bytes, so the same blocks come out in every size.
+- Limits: the C keeps its state in globals, so one generation runs at a time (the server makes one, at start); no
+  water that flows, other generators, biomes, choosing the spawn or commands.
+- Measured (256 x 64 x 256, seed 1, this machine, median of 3 runs; the same binary, `make bench OPTS="--only join
+  --generator classic"`):
+
+| scenario | metric | flat | classic |
+|---|---|---:|---:|
+| join 1 | level median (ms) | 1 | 2 |
+| join 20 | level median (ms) | 3 | 8 |
+| join 100 | level median (ms) | 51 | 66 |
+| join 100 | level max (ms) | 70 | 89 |
+| join 100 | server cpu (ms) | 240 | 260 |
+| join 100 | peak rss (MiB) | 57 | 83 |
+
+  The level is 5,148 bytes compressed for the flat world and about 196,000 for the classic one; the generation takes
+  110 ms in the process, and the server accepts connections after about 320 ms (flat) or 520 ms (classic) from its start.
+
 ## Later
 
 Not in the first version, in no order:

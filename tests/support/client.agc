@@ -20,7 +20,7 @@ def start_over(store: World.Store, options: List[String]) -> Net.Server = try_st
 
 ## What `Net.start` says of a world in this store.
 def try_start(store: World.Store, options: List[String]) -> Result[Net.Server]
-  Net.start(Config.parse(["--port", "0"] + options).unwrap!, store, &now_ms)
+  Net.start(Config.parse(["--port", "0"] + options, 1).unwrap!, store, &now_ms)
 end
 
 def now_ms() -> Int = Time.monotonic_ms()

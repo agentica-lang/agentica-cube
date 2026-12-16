@@ -4,7 +4,7 @@ import Dock from "pkg/dock/dock"
 import Logger from "std/logger"
 import App from "../app/app"
 import Connection from "connection"
-import {Config} from "../config"
+import {Config, Generator} from "../config"
 
 struct Server
   port: Int
@@ -17,7 +17,7 @@ end
 ## Listens and serves the level of the store, which is closed when the server ends or does not start; port 0 in the
 ## config picks a free port, which is `server.port`. The clock is in milliseconds.
 def start(config: Config, store: App.Store, clock: Fn[Int]) -> Result[Server]
-  case App.level(store, config.width, config.height, config.length)
+  case App.level(store, generator(config), config.width, config.height, config.length)
     error(e) ->
       store.close.call()
       error(e)
@@ -45,6 +45,13 @@ private
 
 # What dock gives the clients to read the reason before it closes them.
 GRACE_MS = 1_000
+
+def generator(config: Config) -> App.Generator
+  case config.generator
+    Generator.Flat -> App.Generator.Flat
+    Generator.Classic(seed) -> App.Generator.Classic(seed)
+  end
+end
 
 def listen(config: Config, store: App.Store, level: App.Level, clock: Fn[Int]) -> Result[Server]
   room = App.Room.start(level, config.tick_ms)

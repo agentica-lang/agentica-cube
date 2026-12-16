@@ -24,10 +24,10 @@ anti-cheat.
 ## Connecting
 
 The client is [ClassiCube](https://github.com/ClassiCube/ClassiCube), unmodified. The server runs with `make run` and
-listens on `127.0.0.1:25565` (`make run OPTS="--help"` lists the options). In the ClassiCube launcher choose Direct
-Connect, enter `127.0.0.1:25565`, any username and an empty mppass. Until the world exists (phase 2) the client shows
-the reason "no world yet" and disconnects. The identification was checked with hand-written bytes in the tests; the
-check with a real ClassiCube client has not been done yet.
+listens on `127.0.0.1:25565` (`make run OPTS="--help"` lists the options); a fresh clone runs `make install` first. In
+the ClassiCube launcher choose Direct Connect, enter `127.0.0.1:25565`, any username and an empty mppass. Until the
+world exists (phase 2) the client shows the reason "no world yet" and disconnects. The identification was checked with
+hand-written bytes in the tests; the check with a real ClassiCube client has not been done yet.
 
 ## References
 

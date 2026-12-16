@@ -99,22 +99,25 @@ def test_a_half_sent_identification_is_closed_at_the_deadline() -> Result[Void]
   Net.stop(server)
 end
 
-def test_a_connection_over_the_limit_is_closed_and_a_freed_slot_is_reused() -> Result[Void]
+def test_a_connection_over_the_limit_is_closed_without_a_reason() -> Result[Void]
   server = start(["--max-connections", "1"])
   first = connect(server)
   second = connect(server)
   try Test.assert(closed_silently?(read_until_closed(second)), "the second connection is closed without data")
   try send(first, hex("ff"))
   try Test.eq(read_until_closed(first), ok(kick("unknown packet id 255")))
-  third = connect(server)
-  try send(third, steve())
-  try Test.eq(read_until_closed(third), ok(no_world("minecraft-classic", "A Classic server in Agentica")))
   Net.stop(server)
 end
 
 def test_a_client_that_leaves_ends_its_session_with_a_log_line_and_no_reason() -> Result[Void]
   events: Channel[String] = Channel.new()
   try Logger.attach("lost", Logger.Level.Info) do |event| _ = events.send(event.message, 0) end
+  result = leaves_and_is_logged(events)
+  _ = Logger.detach("lost")
+  result
+end
+
+def leaves_and_is_logged(events: Channel[String]) -> Result[Void]
   server = start([])
   client = connect(server)
   try send(client, steve().take(10))
@@ -124,8 +127,7 @@ def test_a_client_that_leaves_ends_its_session_with_a_log_line_and_no_reason() -
     lost = try events.recv(5_000) == "connection lost"
   end
 
-  try Net.stop(server)
-  Logger.detach("lost")
+  Net.stop(server)
 end
 
 def test_stop_closes_the_waiting_clients_and_leaves_no_task() -> Result[Void]

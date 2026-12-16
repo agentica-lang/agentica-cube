@@ -34,7 +34,6 @@ private
 
 MAX_PORT = 65_535
 MAX_DEADLINE_MS = 3_600_000
-MAX_CONNECTIONS = 100_000
 PRINTABLE_64 = /^[ -~]{0,64}$/
 
 def parser() -> OP.Parser
@@ -48,7 +47,7 @@ def parser() -> OP.Parser
       Opt(name: "name", default: "minecraft-classic", help: "server name, printable ASCII, at most 64 characters"),
       Opt(name: "motd", default: "A Classic server in Agentica", help: "message of the day, as the name"),
       Opt(name: "handshake-ms", kind: Kind.Int, default: "10000", min: some(1), max: some(MAX_DEADLINE_MS)),
-      Opt(name: "max-connections", kind: Kind.Int, default: "200", min: some(1), max: some(MAX_CONNECTIONS)),
+      Opt(name: "max-connections", kind: Kind.Int, default: "200", min: some(1)),
     ],
   )
 end

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.agc linguist-language=Ruby
+# ClassiCube's files as they are, CRLF included.
+native/classicube/** -text linguist-vendored

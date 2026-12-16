@@ -1,4 +1,4 @@
-# minecraft-classic
+# agentica-cube
 
 A Minecraft Classic 0.30 server (protocol 7) in Agentica. What it is and its scope: [README.md](README.md). The phases,
 the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
@@ -27,9 +27,9 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   `agentica test tests scripts`. `make coupling`: the dependency rule alone. `make coverage`: runs the tests once and
   fails under 80% line coverage of `src/`; a source file no test loads counts as uncovered, never as absent; the report
   prints the figure per file. Never lower the gate or exclude files to pass it.
-- CI (`.github/workflows/ci.yml`) runs `make install`, `check` (coupling first), `fmt-check` and `coverage` on the
-  organisation's runner (`runs-on: [self-hosted, agentica-lang]`, no GitHub-hosted runner), with Agentica installed by
-  `agentica-lang/setup-agentica`.
+- CI (`.github/workflows/ci.yml`) runs `make install`, `check` (coupling first), `fmt-check` and `coverage` on
+  `ubuntu-latest`, never on a self-hosted runner: a pull request from a fork would run its code on that machine.
+  `agentica-lang/setup-agentica` installs Agentica.
 - Unit tests of the pure logic, many, with edge cases, in `tests/unit/<context>/`, mirroring `src/`; fixed byte
   vectors written by hand from the wire table, not from the encoder's output (`tests/support/vectors.agc`), one named
   case per vector. Every packet has a round trip test (decode of encode) over the same vectors. Compressed
@@ -51,6 +51,7 @@ agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) an
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
 .github/workflows/ci.yml       CI
+.gitattributes                 line endings (LF but in native/classicube), and how GitHub shows the languages
 native/                        the C of the classic generator, built by Agentica (`[native.terrain]` in agentica.toml)
 ├── terrain.c                  the binding: one level of ClassiCube's generator as bytes
 └── classicube/                code of ClassiCube (BSD 3-clause): the only place where code of a reference is copied
@@ -277,8 +278,9 @@ main.agc, tests/            may import everything
 
 Code rules:
 
-- Load the `agentica-programming` and `agentica-code-guidelines` skills before writing `.agc`. Search with `rg`, not
-  `grep`. Lines are at most 119 characters; `agentica fmt --check` passes; `blank_line_after_end` is on.
+- Load the `agentica-programming` and `agentica-code-guidelines` skills before writing `.agc`
+  ([agentica/.agents/skills](https://github.com/agentica-lang/agentica/tree/master/.agents/skills)). Search with `rg`,
+  not `grep`. Lines are at most 119 characters; `agentica fmt --check` passes; `blank_line_after_end` is on.
 - Comments are minimal: self-explaining code, a comment only for an algorithm not clear at first sight. A doc `##` only
   on public names that need one.
 - Failures are `Result`; halting forms (`!`) only for a bug. Values from the wire are `Int` until checked; sized types

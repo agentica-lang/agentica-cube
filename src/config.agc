@@ -75,13 +75,13 @@ PRINTABLE_64 = /^[ -~]{0,64}$/
 
 def parser() -> OP.Parser
   OP.new(
-    "minecraft-classic",
+    "agentica-cube",
     "A Minecraft Classic server",
     [],
     [
       Opt(name: "host", default: "127.0.0.1", help: "address to listen on"),
       Opt(name: "port", kind: Kind.Int, default: "25565", min: some(0), max: some(MAX_PORT)),
-      Opt(name: "name", default: "minecraft-classic", help: "server name, printable ASCII, at most 64 characters"),
+      Opt(name: "name", default: "agentica-cube", help: "server name, printable ASCII, at most 64 characters"),
       Opt(name: "motd", default: "A Classic server in Agentica", help: "message of the day, as the name"),
       Opt(name: "handshake-ms", kind: Kind.Int, default: "10000", min: some(1), max: some(MAX_DEADLINE_MS)),
       Opt(name: "max-connections", kind: Kind.Int, default: "200", min: some(1)),

@@ -1,4 +1,4 @@
-# minecraft-classic
+# agentica-cube
 
 A Minecraft Classic server written in [Agentica](https://github.com/agentica-lang/agentica), a statically typed,
 Ruby-like language with tasks and channels that compiles to bytecode.
@@ -19,15 +19,19 @@ anti-cheat.
 
 ## Connecting
 
+You need `make`, the system SQLite (`libsqlite3.so.0`) and
+[Agentica 0.45.2](https://github.com/agentica-lang/agentica/releases/tag/0.45.2): unpack the archive of your system and
+put its `bin` folder on your `PATH`.
+
 Run `make install` once on a fresh clone, then `make run`: the server listens on `127.0.0.1:25565`
 (`make run OPTS="--help"` lists the options, among them the port and the level size). In the unmodified
 [ClassiCube](https://github.com/ClassiCube/ClassiCube) launcher choose Direct Connect, enter `127.0.0.1:25565`, any
 username and an empty mppass.
 
 The world is saved in `world.db` in the working folder (`--world FILE` chooses another; `--world :memory:` saves
-nothing), a few seconds after a change and when the server stops. It needs the system `libsqlite3.so.0`. One server
-holds the file: a second one on it does not start. To start again from a new world, stop the server and delete the
-file. The world saved wins over `--width`, `--height`, `--length`, `--generator` and `--seed`.
+nothing), a few seconds after a change and when the server stops. One server holds the file: a second one on it does
+not start. To start again from a new world, stop the server and delete the file. The world saved wins over
+`--width`, `--height`, `--length`, `--generator` and `--seed`.
 
 A new world is flat by default. `--generator classic` makes one with hills, caves, ore, water, lava, beaches, flowers and
 trees by the generator of ClassiCube, written in C: the first run builds it, so it needs a C compiler. `--seed N`
@@ -50,8 +54,8 @@ hand is in [ROADMAP.md](ROADMAP.md)).
 
 ## References
 
-The code in this repository is written from the protocol, not from these projects. Their licences were read in
-December 2026 in the default branch of each repository.
+But for the terrain generator, the code in this repository is written from the protocol, not from these projects.
+Their licences were read in December 2026 in the default branch of each repository.
 
 | Reference | Used for | Licence |
 | --- | --- | --- |

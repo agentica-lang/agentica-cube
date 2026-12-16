@@ -27,6 +27,22 @@ def table(runs: List[List[Metric]]) -> String
   lines.join("\n")
 end
 
+## An error when a timed scenario measured nothing: no packet of another player arrived, or an edit that did not reach
+## every other player (when nobody joins late, that is a number known in advance).
+def verify(plan: Plan.Plan, outcome: Crowd.Outcome) -> Result[Void]
+  return ok() if not Plan.timed?(plan) or plan.load == Plan.Load.Idle
+
+  received = Stats.total(outcome.latency_ms)
+  return error("#{plan.name}: no packet of another player arrived") if received == 0
+
+  due = plan.clients * (plan.clients - 1) * plan.seconds * Plan.PACKET_RATE
+  if plan.load == Plan.Load.Edits and plan.joiners == 0 and received != due
+    return error("#{plan.name}: #{received} edits arrived, #{due} were due")
+  end
+
+  ok()
+end
+
 ## What the numbers of a run do not show: that the machine or the players, not the server, set the limit.
 def warnings(plan: Plan.Plan, outcome: Crowd.Outcome, cores: Int) -> List[String]
   return [] if not Plan.timed?(plan)
@@ -87,6 +103,15 @@ def timed_metrics(plan: Plan.Plan, outcome: Crowd.Outcome) -> List[Metric]
       metric(plan, "send lag p99 (ms)", Stats.percentile(outcome.lag_ms, 99)),
     ]
   )
+end
+
+def joiners_metrics(plan: Plan.Plan, outcome: Crowd.Outcome) -> List[Metric]
+  return [] if plan.joiners == 0
+
+  [
+    metric(plan, "joiners level median (ms)", Stats.percentile(outcome.level_ms, 50)),
+    metric(plan, "joiners level max (ms)", Stats.largest(outcome.level_ms)),
+  ]
 end
 
 def metric(plan: Plan.Plan, name: String, value: Int) -> Metric = Metric(scenario: plan.name, name: name, value: value)

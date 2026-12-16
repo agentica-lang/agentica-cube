@@ -1,5 +1,6 @@
 ## Synthetic players over real TCP. They join together, then send poses or edits at a steady rate, and count how long
-## what the others sent took to reach them. The numbers are counts by value in tables the players share.
+## what the others sent took to reach them; the joiners of a plan come one by one while the others work. The numbers
+## are counts by value in tables the players share.
 
 import Plan from "plan"
 import Server from "server"
@@ -28,8 +29,8 @@ struct Outcome
   after_leaving: Usage.Usage
 end
 
-## `plan.clients` players join; then, for `plan.seconds`, each sends 20 packets a second of its load; then they leave.
-## The server is a fresh one.
+## `plan.clients` players join and see each other; then, for `plan.seconds`, each sends 20 packets a second of its load
+## while the joiners come; then they leave. The server is a fresh one.
 def run(server: Server.Server, plan: Plan.Plan) -> Result[Outcome]
   crowd = Crowd(
     plan: plan,
@@ -40,20 +41,30 @@ def run(server: Server.Server, plan: Plan.Plan) -> Result[Outcome]
     joined: Channel.new(),
     go: Channel.new(),
     sent: Channel.new(),
+    stop: Channel.new(),
   )
 
   before = try snapshot(server)
-  tasks = (0...plan.clients).map { |index| Task.spawn(&play, Player(crowd: crowd, index: index)) }
+  clients = (0...plan.clients).map { |index| Task.spawn(&play, Player(crowd: crowd, index: index)) }
   try wait_for(crowd.joined, plan.clients, JOIN_WAIT_MS)
   joined = try snapshot(server)
-  for _ in tasks
+  for _ in clients
     _ = crowd.go.send(0, 0)
   end
 
+  late = (plan.clients...(plan.clients + plan.joiners)).map do |index|
+    Task.spawn(&play, Player(crowd: crowd, index: index))
+  end
+
   try wait_for(crowd.sent, plan.clients, plan.seconds * 1_000 + JOIN_WAIT_MS)
+  try wait_for(crowd.joined, plan.joiners, JOIN_WAIT_MS)
   done = try snapshot(server)
   at_end = try Usage.read(server.pid)
-  for task in tasks
+  for _ in late
+    _ = crowd.stop.send(0, 0)
+  end
+
+  for task in clients + late
     try Task.await(task)
   end
 
@@ -91,6 +102,7 @@ struct Crowd
   joined: Channel[Int]
   go: Channel[Int]
   sent: Channel[Int]
+  stop: Channel[Int]
 end
 
 struct Player
@@ -134,16 +146,28 @@ def wait_for(channel: Channel[Int], count: Int, wait_ms: Int) -> Result[Void]
   ok()
 end
 
-# One player: it owns its socket, listens in a task, and sends from its own.
+# One player: it owns its socket, listens in a task, and sends from its own. A joiner waits for its turn to connect and
+# for the end of the run, and sends nothing.
 def play(player: Player) -> Result[Void]
   crowd = player.crowd
+  plan = crowd.plan
+  late = Plan.joiner?(plan, player.index)
+  if late
+    Task.sleep(((player.index - plan.clients) * plan.seconds * 1_000) / plan.joiners)
+  end
+
   started_ms = now_ms()
   socket = try TCP.connect("127.0.0.1", crowd.port, CONNECT_MS)
   try TCP.send_bytes(socket, identify_as("bench#{player.index}"), SEND_MS)
   listener = Task.spawn(&listen, Listen(player: player, socket: socket, started_ms: started_ms))
-  try crowd.go.recv(JOIN_WAIT_MS)
-  try send_load(player, socket)
-  _ = crowd.sent.send(0, 0)
+  if late
+    try crowd.stop.recv(plan.seconds * 1_000 + JOIN_WAIT_MS)
+  else
+    try crowd.go.recv(JOIN_WAIT_MS)
+    try send_load(player, socket)
+    _ = crowd.sent.send(0, 0)
+  end
+
   case Task.await(listener, DRAIN_MS)
     Await.Done(ended) -> error("the player stopped listening: #{try_message(ended)}")
     Await.TimedOut ->
@@ -207,11 +231,16 @@ def edit(index: Int, sent_ms: Int) -> Bytes
   Wire.encode_client(Wire.ClientPacket.Edit(change))
 end
 
-# Reads everything the server sends: the join, which is timed, and then the packets of the others.
+# Reads everything the server sends: the join, which is timed, and then the packets of the others. A player has joined
+# when it has seen itself and the others that were to come before it; a joiner, only itself.
 def listen(listen: Listen) -> Result[Void]
-  crowd = listen.player.crowd
+  player = listen.player
+  crowd = player.crowd
+  others_due = others_due(crowd.plan, player.index)
   rest = "".bytes
   level_seen = false
+  self_seen = false
+  others_seen = 0
   announced = false
   while true
     data = try TCP.recv_bytes(listen.socket, READ_SIZE)
@@ -224,15 +253,21 @@ def listen(listen: Listen) -> Result[Void]
 
     if not level_seen and cut.frames.any? { |frame| frame[0] == 4 }
       level_seen = true
-      crowd.level.add(received_ms - listen.started_ms, 1)
+      if Plan.measured?(crowd.plan, player.index)
+        crowd.level.add(received_ms - listen.started_ms, 1)
+      end
     end
 
-    if not announced and cut.frames.any? { |frame| frame[0] == 7 and frame[1] == 255 }
-      announced = true
-      _ = crowd.joined.send(0, 0)
+    if not announced
+      self_seen = self_seen or cut.frames.any? { |frame| frame[0] == 7 and frame[1] == 255 }
+      others_seen = others_seen + cut.frames.count { |frame| frame[0] == 7 and frame[1] != 255 }
+      announced = self_seen and others_seen >= others_due
+      if announced
+        _ = crowd.joined.send(0, 0)
+      end
     end
 
-    count_latencies(listen.player, cut.frames, received_ms)
+    count_latencies(player, cut.frames, received_ms)
   end
 
   ok()
@@ -241,7 +276,7 @@ end
 def count_latencies(player: Player, frames: List[Bytes], received_ms: Int) -> Void
   latencies = case player.crowd.plan.load
     Plan.Load.Poses -> pose_latencies(frames, received_ms)
-    Plan.Load.Edits -> edit_latencies(frames, received_ms, player.index)
+    Plan.Load.Edits -> edit_latencies(frames, received_ms, own_block(player))
     Plan.Load.Idle -> []
   end
 
@@ -255,8 +290,25 @@ def pose_latencies(frames: List[Bytes], received_ms: Int) -> List[Int]
   frames.select { |frame| frame[0] == 8 }.map { |frame| Stamp.pose_latency(frame, received_ms) }
 end
 
+def others_due(plan: Plan.Plan, index: Int) -> Int
+  if Plan.joiner?(plan, index)
+    0
+  else
+    plan.clients - 1
+  end
+end
+
+# The block that a player of the load puts; a joiner puts none.
+def own_block(player: Player) -> Int
+  if Plan.joiner?(player.crowd.plan, player.index)
+    0
+  else
+    Stamp.player_block(player.index)
+  end
+end
+
 # The player gets its own edits back too: they are not what another player would see.
-def edit_latencies(frames: List[Bytes], received_ms: Int, index: Int) -> List[Int]
-  others = frames.select { |frame| frame[0] == 6 and frame[7] != Stamp.player_block(index) }
+def edit_latencies(frames: List[Bytes], received_ms: Int, own: Int) -> List[Int]
+  others = frames.select { |frame| frame[0] == 6 and frame[7] != own }
   others.map { |frame| Stamp.edit_latency(frame, received_ms) }
 end

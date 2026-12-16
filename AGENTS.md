@@ -13,7 +13,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
   `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
-  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is checked. `make bench-smoke` runs few
+  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is checked. Linux only: it reads `/proc`. `make bench-smoke` runs few
   players for a second and fails only when a scenario does not finish; CI runs it. Run `make bench` alone on the
   machine: the server and the players share its cores.
 
@@ -136,6 +136,7 @@ config                      imports nothing from src
 app                         imports protocol, world, players
 net                         imports app, protocol, config
 storage                     imports world
+bench                       imports the protocol facade and tests/support
 main.agc, tests/            may import everything
 ```
 
@@ -144,8 +145,8 @@ main.agc, tests/            may import everything
   searches the imports and the I/O names. `config` is a leaf with no import from `src`, so `net` may import it: a copy
   of its struct for `net` would repeat every field.
 - I/O stays at the edge: `dock` only in `src/net`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
-  `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net` and `main.agc`;
-  the clock (`Time.monotonic_ms`) only in `main.agc`, which passes it to `Net.start` as a function. The pure folders
+  `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net`, `bench/` and `main.agc`;
+  the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function. The pure folders
   may not name any of them.
 - Reuse the organisation's packages (github.com/agentica-lang/packages): TCP goes through `dock`, with no listener,
   writer or outbox of our own. Before building generic infrastructure, look there for a package that does it.

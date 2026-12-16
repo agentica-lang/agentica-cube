@@ -3,8 +3,10 @@ import Plan from "../../../bench/plan"
 import Report from "../../../bench/report"
 import Usage from "../../../bench/usage"
 
-MOVE = Plan.Plan(name: "move 2", load: Plan.Load.Poses, clients: 2, seconds: 1)
-JOIN = Plan.Plan(name: "join 2", load: Plan.Load.Idle, clients: 2, seconds: 0)
+MOVE = Plan.Plan(name: "move 2", load: Plan.Load.Poses, clients: 2, seconds: 1, joiners: 0)
+EDIT = Plan.Plan(name: "edit 2", load: Plan.Load.Edits, clients: 2, seconds: 1, joiners: 0)
+BUILD = Plan.Plan(name: "build+join 2+3", load: Plan.Load.Edits, clients: 2, seconds: 1, joiners: 3)
+JOIN = Plan.Plan(name: "join 2", load: Plan.Load.Idle, clients: 2, seconds: 0, joiners: 0)
 
 def outcome(lag_ms: Map[Int, Int], server_cpu_ms: Int, bench_cpu_ms: Int) -> Crowd.Outcome
   window = Crowd.Window(wall_ms: 1_000, server_cpu_ms: server_cpu_ms, bench_cpu_ms: bench_cpu_ms)
@@ -62,3 +64,30 @@ def test_a_machine_with_no_idle_cores_is_saturated() -> Result[Void]
 end
 
 def test_a_join_has_no_warnings() -> Result[Void] = Test.eq(Report.warnings(JOIN, outcome({}, 5_000, 2_000), 2), [])
+
+def test_a_load_that_received_nothing_is_an_error() -> Result[Void]
+  nothing = outcome({0: 40}, 500, 100).with(latency_ms: {})
+  try Test.error?(Report.verify(MOVE, nothing))
+  try Test.ok?(Report.verify(MOVE, outcome({0: 40}, 500, 100)))
+  try Test.ok?(Report.verify(JOIN, nothing))
+  Test.error?(Report.verify(EDIT, nothing))
+end
+
+def test_the_edits_that_arrive_are_exactly_those_due_to_the_other_players() -> Result[Void]
+  due = outcome({0: 40}, 500, 100).with(latency_ms: {1: 20})
+  try Test.ok?(Report.verify(EDIT, due))
+  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 19})))
+  try Test.error?(Report.verify(EDIT, due.with(latency_ms: {1: 21})))
+  Test.ok?(Report.verify(BUILD, due.with(latency_ms: {1: 99})))
+end
+
+def test_the_joiners_of_a_build_have_their_own_level_time() -> Result[Void]
+  metrics = Report.metrics(BUILD, outcome({0: 40}, 500, 100))
+  Test.eq(
+    names(metrics).take(6),
+    [
+      "server cpu (%)", "bench cpu (%)", "rss (MiB)", "peak rss (MiB)", "joiners level median (ms)",
+      "joiners level max (ms)",
+    ],
+  )
+end

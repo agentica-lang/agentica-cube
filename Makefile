@@ -51,6 +51,7 @@ coupling:
 	$(call forbid,config imports a file that is not std,src/config.agc,^(?:import .*|\}) from "(?!std/))
 	$(call forbid,app imports more than protocol and world and players,src/app/**,^(?:import .*|\}) from "\.\./(?!(protocol|world|players)/))
 	$(call forbid,net imports more than app and protocol and config,src/net/**,^(?:import .*|\}) from "\.\./(?!(app|protocol)/|config"))
+	$(call forbid,bench imports more than std and itself and the protocol facade and tests/support,bench/**,^(?:import .*|\}) from "(?!std/|[a-z_]+"|\.\./src/protocol/protocol"|\.\./tests/support/))
 	$(call forbid,storage imports more than world,src/storage/**,^(?:import .*|\}) from "\.\./(?!world/))
 	$(call forbid,a name of I/O in a pure folder,src/protocol/** src/world/** src/players/**,\b(TCP|File|Dir|Path|Actor|Channel|Task|ATS|Random)\.|Time\.now)
 	$(call forbid,dock outside net,src/** !src/net/**,^(?:import .*|\}) from "pkg/dock/)

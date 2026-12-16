@@ -1,7 +1,6 @@
 ## The server under test: main.agc as a child process, so that its CPU and memory are read apart from the players.
 
 struct Server
-  process: Process
   pid: Int
   port: Int
 end
@@ -39,7 +38,7 @@ STOP_WAIT_MS = 60_000
 def run[T](process: Process, port: Int, body: Fn[Server, Result[T]]) -> Result[T]
   try accepting(port)
   pid = try Process.pid(process)
-  body.call(Server(process: process, pid: pid, port: port))
+  body.call(Server(pid: pid, port: port))
 end
 
 # The server logs to stderr, which the benchmark does not read: it is ready when a connection is accepted.

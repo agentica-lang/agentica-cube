@@ -1,5 +1,6 @@
 ## The time a client sent goes in the packet itself: a pose has it in x, an edit in x and z, so whoever receives the
-## packet reads how long it took. Both clocks are the one of the process of the benchmark.
+## packet reads how long it took. Both clocks are the one of the process of the benchmark. A latency over the period
+## (8.2 s for a pose, 65 s for an edit) reads as a shorter one.
 
 import Binary from "std/binary"
 

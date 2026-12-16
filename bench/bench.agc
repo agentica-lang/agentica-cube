@@ -41,7 +41,7 @@ def parser() -> OP.Parser
     [
       Opt(name: "smoke", kind: Kind.Flag, help: "few players for a second: only checks that the scenarios finish"),
       Opt(name: "runs", kind: Kind.Int, default: "3", min: some(1), help: "runs of each scenario"),
-      Opt(name: "only", help: "the scenarios whose name starts with this, such as move"),
+      Opt(name: "only", help: "one scenario by its name (move 100) or a group by its first word (move)"),
       Opt(name: "profile", help: "write the VM profile of the server to this file"),
       Opt(name: "folded", kind: Kind.Flag, help: "with --profile: folded stacks, not the report"),
     ],
@@ -64,8 +64,11 @@ def options(parsed: OP.Parsed) -> Options
 end
 
 def bench(options: Options) -> Result[Void]
-  plans = Plan.scenarios(options.smoke).select { |plan| plan.name.start_with?(options.only) }
-  return error("no scenario starts with #{options.only}") if plans.empty?
+  plans = Plan.scenarios(options.smoke).select { |plan| options.only == "" or Plan.named?(plan, options.only) }
+  return error("no scenario is named #{options.only}") if plans.empty?
+  if not options.env.empty? and (plans.length != 1 or options.runs != 1)
+    return error("--profile writes one file: choose one scenario with --only and --runs 1")
+  end
 
   machine = try Machine.read()
   runs: List[List[Report.Metric]] = []
@@ -93,5 +96,6 @@ end
 
 def measure(plan: Plan.Plan, env: Map[String, String], cores: Int) -> Result[Measured]
   outcome = try Server.serve(env) do |server| Crowd.run(server, plan) end
+  try Report.verify(plan, outcome)
   ok(Measured(metrics: Report.metrics(plan, outcome), warnings: Report.warnings(plan, outcome, cores)))
 end

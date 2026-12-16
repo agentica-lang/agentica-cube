@@ -4,6 +4,16 @@ import {Kind, Opt} from "std/option_parser"
 import OP from "std/option_parser"
 import Regex from "std/regex"
 
+## The seeds of a classic world are integers of 32 bits.
+MIN_SEED = -2_147_483_648
+MAX_SEED = 2_147_483_647
+
+## How a new world is made: Classic has terrain and a seed of 32 bits.
+enum Generator
+  Flat
+  Classic(Int)
+end
+
 struct Config
   host: String
   port: Int
@@ -14,6 +24,7 @@ struct Config
   width: Int
   height: Int
   length: Int
+  generator: Generator
   ping_ms: Int
   idle_ms: Int
   packet_rate: Int
@@ -22,9 +33,11 @@ struct Config
   save_ms: Int
 end
 
-## The configuration of command-line words, or the first option that is wrong.
-def parse(args: List[String]) -> Result[Config]
+## The configuration of command-line words, or the first option that is wrong. A classic world without `--seed` gets
+## the fresh seed.
+def parse(args: List[String], fresh_seed: Int) -> Result[Config]
   parsed = try OP.parse(parser(), args)
+  generator = try generator_of(parsed, fresh_seed)
   config = Config(
     host: OP.string(parsed, "host"),
     port: OP.int(parsed, "port"),
@@ -35,6 +48,7 @@ def parse(args: List[String]) -> Result[Config]
     width: OP.int(parsed, "width"),
     height: OP.int(parsed, "height"),
     length: OP.int(parsed, "length"),
+    generator: generator,
     ping_ms: OP.int(parsed, "ping-ms"),
     idle_ms: OP.int(parsed, "idle-ms"),
     packet_rate: OP.int(parsed, "packet-rate"),
@@ -74,6 +88,14 @@ def parser() -> OP.Parser
       Opt(name: "width", kind: Kind.Int, default: "256", min: some(1), max: some(MAX_SIDE), help: "level size in x"),
       Opt(name: "height", kind: Kind.Int, default: "64", min: some(2), max: some(MAX_SIDE), help: "level size in y"),
       Opt(name: "length", kind: Kind.Int, default: "256", min: some(1), max: some(MAX_SIDE), help: "level size in z"),
+      Opt(name: "generator", default: "flat", choices: ["flat", "classic"], help: "how a new world is made"),
+      Opt(
+        name: "seed",
+        kind: Kind.Int,
+        min: some(MIN_SEED),
+        max: some(MAX_SEED),
+        help: "seed of a classic world, a random one without it",
+      ),
       Opt(name: "ping-ms", kind: Kind.Int, default: "5000", min: some(1), max: some(MAX_PING_MS)),
       Opt(
         name: "idle-ms",
@@ -102,6 +124,17 @@ def parser() -> OP.Parser
       ),
     ],
   )
+end
+
+def generator_of(parsed: OP.Parsed, fresh_seed: Int) -> Result[Generator]
+  seed = OP.optional_int(parsed, "seed")
+  if OP.string(parsed, "generator") == "classic"
+    ok(Generator.Classic(seed.unwrap_or(fresh_seed)))
+  elsif seed.some?
+    error("--seed needs --generator classic")
+  else
+    ok(Generator.Flat)
+  end
 end
 
 def wire_text(option: String, text: String) -> Result[Void]

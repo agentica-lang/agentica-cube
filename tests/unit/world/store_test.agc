@@ -27,6 +27,8 @@ def test_the_smallest_level_is_kept() -> Result[Void] = Contract.the_smallest_le
 
 def test_the_default_level_is_kept() -> Result[Void] = Contract.the_default_level_of_four_mebibytes_is_kept(fresh())
 
+def test_a_classic_level_is_kept() -> Result[Void] = Contract.a_classic_level_is_kept(fresh())
+
 def test_a_world_cannot_be_created_over_another() -> Result[Void]
   Contract.a_world_cannot_be_created_over_another_and_the_first_stays(fresh())
 end

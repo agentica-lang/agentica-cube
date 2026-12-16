@@ -3,8 +3,8 @@
 
 import Changes from "changes"
 
-## The changes since the snapshot at which a new one is due: about the size of the compressed flat level (5 KiB, which
-## 640 packets of 8 bytes fill), so what a join sends besides the snapshot stays of the same order.
+## The changes since the snapshot at which a new one is due: 512 blocks are 4 KiB of packets, less than the 5 KiB of
+## the compressed flat level, the smallest a snapshot is, so what a join sends besides it stays the smaller part.
 LIMIT = 512
 
 struct Snapshot

@@ -2,7 +2,7 @@ import World from "../../../src/world/world"
 import {hex} from "../../support/hex"
 
 # 4 x 10 x 6: stone at y 0, dirt at 1 to 3, grass at 4, air above.
-def level() -> World.Level = World.generate(4, 10, 6)
+def level() -> World.Level = World.generate(World.Generator.Flat, 4, 10, 6)
 
 def edit(x: Int, y: Int, z: Int, mode: Int, block: Int) -> World.Edit
   World.Edit(x: x, y: y, z: z, mode: mode, block: block)

@@ -59,4 +59,5 @@ coupling:
 	$(call forbid,TCP outside net,src/app/** src/storage/**,\bTCP\.)
 	$(call forbid,File or Dir or Path outside storage,src/app/** src/net/** src/config.agc,\b(File|Dir|Path)\.)
 	$(call forbid,Actor or Channel or Task or ATS outside app and net,src/storage/** src/config.agc,\b(Actor|Channel|Task|ATS)\.)
+	$(call forbid,extern outside the classic generator,src/** !src/world/classic.agc,^\s*extern\b)
 	$(call forbid,the clock outside main,src/**,\bTime\.(now_ms|monotonic_ms))

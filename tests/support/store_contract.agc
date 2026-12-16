@@ -4,7 +4,7 @@
 import World from "../../src/world/world"
 import {hex} from "hex"
 
-def small() -> World.Level = World.generate(4, 10, 6)
+def small() -> World.Level = World.generate(World.Generator.Flat, 4, 10, 6)
 
 def a_place_with_nothing_saved_loads_none(open: Fn[Result[World.Store]]) -> Result[Void]
   store = try open.call()
@@ -56,7 +56,7 @@ end
 
 def the_smallest_level_is_kept(open: Fn[Result[World.Store]]) -> Result[Void]
   store = try open.call()
-  smallest = World.generate(1, 2, 1)
+  smallest = World.generate(World.Generator.Flat, 1, 2, 1)
   try store.create.call(smallest)
   try Test.eq(store.load.call(), ok(some(smallest)))
   try store.save.call({1: hex("05")})
@@ -67,7 +67,16 @@ end
 
 def the_default_level_of_four_mebibytes_is_kept(open: Fn[Result[World.Store]]) -> Result[Void]
   store = try open.call()
-  level = World.generate(256, 64, 256)
+  level = World.generate(World.Generator.Flat, 256, 64, 256)
+  try store.create.call(level)
+  loaded = try store.load.call()
+  store.close.call()
+  Test.eq(loaded, some(level))
+end
+
+def a_classic_level_is_kept(open: Fn[Result[World.Store]]) -> Result[Void]
+  store = try open.call()
+  level = World.generate(World.Generator.Classic(3), 128, 64, 128)
   try store.create.call(level)
   loaded = try store.load.call()
   store.close.call()
@@ -77,7 +86,7 @@ end
 def a_world_cannot_be_created_over_another_and_the_first_stays(open: Fn[Result[World.Store]]) -> Result[Void]
   store = try open.call()
   try store.create.call(small())
-  try Test.error?(store.create.call(World.generate(2, 4, 3)))
+  try Test.error?(store.create.call(World.generate(World.Generator.Flat, 2, 4, 3)))
   loaded = try store.load.call()
   store.close.call()
   Test.eq(loaded, some(small()))

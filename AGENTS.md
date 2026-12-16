@@ -6,18 +6,18 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ## Run
 
 - Needs Agentica 0.45.2 (pinned in `agentica.toml` and in `.github/workflows/ci.yml`, change both together), `make`
-  and `rg` with PCRE2 on PATH, and the system SQLite (`libsqlite3.so.0`); `AGC=path` makes `make` use another
-  Agentica binary.
+  and `rg` with PCRE2 on PATH, the system SQLite (`libsqlite3.so.0`) and a C compiler (Agentica builds `native/` the
+  first time it runs and keeps the result); `AGC=path` makes `make` use another Agentica binary.
 - `make install` (`agentica install`) fetches the packages of `agentica.lock` into `deps/` (ignored by git, not part of
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
-  `--ping-ms`, `--idle-ms`, `--packet-rate`, `--world`, `--save-ms`); `make run OPTS="--port 0"` takes a free port.
+  `--generator`, `--seed`, `--ping-ms`, `--idle-ms`, `--packet-rate`, `--world`, `--save-ms`); `make run OPTS="--port 0"` takes a free port.
   Ctrl-C or SIGTERM stops it.
 - The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
   run that must leave no file use it).
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
-  `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is compared with a target. Linux only:
+  `--runs`, `--only`, `--generator`, `--profile`, `--folded`); it is not a test, and no number is compared with a target. Linux only:
   it reads `/proc`. `make bench-smoke` runs few players for a second and fails when a scenario does not finish or
   measures nothing; CI runs it. Run `make bench` alone on the machine: the server and the players share its cores.
 
@@ -51,6 +51,15 @@ agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) an
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
 .github/workflows/ci.yml       CI
+native/                        the C of the classic generator, built by Agentica (`[native.terrain]` in agentica.toml)
+├── terrain.c                  the binding: one level of ClassiCube's generator as bytes
+└── classicube/                code of ClassiCube (BSD 3-clause): the only place where code of a reference is copied
+    ├── Generator.c            their generator, as it is but for its includes
+    ├── BlockID.h              their block ids, as it is but for an include
+    ├── Generator.h            what the generator needs of the game, written for this project
+    ├── support.c              their random numbers and the size of the level being made
+    ├── license.txt            their licence
+    └── README.md              the source, the commit and what was changed
 src/
 ├── config.agc                 command-line options into one typed Config; no I/O but reading them
 ├── protocol/                  Classic wire format, pure
@@ -63,13 +72,16 @@ src/
 │   ├── level_stream.agc       blocks to count, gzip (through Lazy) and chunks of 1024 with the percent
 │   ├── numbers.agc            the wire's shorts and bytes, read and written
 │   └── text.agc               64-byte space-padded strings; a name is printable ASCII, a message shows others as `?`
-├── world/                     blocks and the level, pure
+├── world/                     blocks and the level, pure (the native call of the classic generator apart)
 │   ├── world.agc              facade
-│   ├── block.agc              the block ids of the flat level, air, the range a player may create
+│   ├── block.agc              the block ids that the code names, air, the range a player may create
 │   ├── level.agc              Level: dimensions, one row of blocks per (y, z) in wire order; inside?, get, put,
 │   │                          row_of, rows_at, restore (a level read from outside, checked)
 │   ├── edit.agc               Edit and apply: the rules of a block edit, a new level or a refusal
-│   ├── flat.agc               the flat generator and the spawn point
+│   ├── flat.agc               the flat generator
+│   ├── classic.agc            the classic generator: the only `extern`, the native call and the rows of a Level
+│   ├── generator.agc          Generator (Flat, or Classic with its seed) and generate
+│   ├── spawn.agc              the spawn point: the middle column, above its highest block that is not air
 │   └── store.agc              Store: the port that keeps the level between runs (load, create, save rows, close)
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
@@ -82,10 +94,10 @@ src/
 │   ├── admission.agc          who may join: the version and the name of an identification
 │   ├── changes.agc            the final state of the blocks changed since some moment: the last 0x06 of each position
 │   ├── snapshot.agc           the compressed level of a join and the changes since: when a new one is due, what it keeps
-│   ├── join.agc               the flat level, the level packets (made once per snapshot), the packet of the own spawn
+│   ├── join.agc               the level packets (made once per snapshot), the packet of the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
-│   ├── opening.agc            the level of a start: the saved one, or the flat one made and created in the store
+│   ├── opening.agc            the level of a start: the saved one, or a new one made and created in the store
 │   ├── saver.agc              the saver task: asks the room for the changed rows, saves them, once more at stop
 │   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say,
 │                              handover
@@ -112,8 +124,8 @@ tests/
 ├── unit/                      mirrors src/ and bench/: app, bench, net, players, protocol, storage, world,
 │                              config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
-                               multiplayer_test.agc, consistent_join_test.agc, chat_test.agc, persistence_test.agc:
-                               real TCP on port 0
+                               multiplayer_test.agc, consistent_join_test.agc, chat_test.agc, persistence_test.agc,
+                               terrain_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (the
                                client packets as a test type, to bytes and back; server packets from bytes; the level
                                stream), hex.agc (hex bytes, the 0x0d packet of a message or notice), vectors.agc
@@ -166,8 +178,8 @@ main.agc, tests/            may import everything
 - I/O stays at the edge: `dock` only in `src/net`; `pkg/db` only in `src/storage`; `TCP` only in `src/net` and
   `bench/`; `File`, `Dir`, `Path` only in `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in
   `src/app`, `src/net`, `bench/` and `main.agc`;
-  the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function.
-  The pure folders may not name any of them.
+  the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function;
+  `extern` only in `src/world/classic.agc`. The pure folders may not name any of them.
 - Reuse the organisation's packages (github.com/agentica-lang/packages): TCP goes through `dock`, with no listener,
   writer or outbox of our own. Before building generic infrastructure, look there for a package that does it.
 - Validate a value once, where it enters (wire bytes, options, files), then trust it. Inner functions do not re-check
@@ -198,9 +210,9 @@ main.agc, tests/            may import everything
   leave.
 - Join: the room keeps a snapshot, the level packets (0x02, 0x03, 0x04) made at start, and the changes since: the final
   state of each block, the last 0x06 of its position, never a log (`app/snapshot.agc`, `app/changes.agc`). A join takes
-  the packets and those changes as they are; the room compresses nothing for it. At 512 changed blocks (the size of
-  the compressed flat level in 8-byte packets) the room builds a new snapshot from its immutable level in a task and
-  gets it back as a message: the changes made meanwhile are the changes since the new one, and only one build runs; a
+  the packets and those changes as they are; the room compresses nothing for it. At 512 changed blocks (4 KiB of
+  8-byte packets, under the 5 KiB of the compressed flat level, the smallest snapshot) the room builds a new snapshot
+  from its immutable level in a task and gets it back as a message: the changes made meanwhile are the changes since the new one, and only one build runs; a
   build that finds the room gone ends. A joined player is loading, and nothing from the room reaches it until the
   connection has handed the identification, the snapshot and its own spawn to dock and cast `ready` (never lost, like
   an edit); the changes since its snapshot and those made meanwhile are kept as one final state per block, and sent
@@ -250,6 +262,13 @@ main.agc, tests/            may import everything
   check comes after. Anything else that is not a world of this server stops the start; none is written. `--world :memory:` keeps
   the world in memory only.
 - The level is made once at start and shared; it is an immutable value.
+- Generator: `--generator flat` (the default) or `classic`, ClassiCube's generator in C through an `extern module`
+  (`native/`; hills, caves, ore, water, lava, beaches, flowers and trees), with `--seed N`, an integer of 32 bits (a
+  random one without it; refused with `flat`). The same seed and size give the same level, and the log line "world
+  created" says the generator and the seed. The seed is not stored: a saved world wins over the generator, the seed and
+  the size (an info line says so for a classic start). The C keeps its state in globals, so one generation runs at a
+  time: the server makes one, at start. The spawn is the middle column, above its highest block that is not air (over
+  water when that is water; at the height of the level when the column is full).
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason
   packet when it can and logs the reason.
@@ -266,6 +285,7 @@ Code rules:
   (`Binary.write_u16_be`) appear only at the codec's edge.
 - Name modules after the domain (`roster`, `level`), never `utils` or `helpers`.
 - Do not copy code or text from the references (licences in README). Facts about the protocol are cited, not pasted.
+  The one exception is `native/classicube/`, ClassiCube's generator (BSD 3-clause), with its notices.
 - Helper scripts are written in Agentica, in `scripts/`, with their own unit tests; no Python or shell logic.
 - Never commit a key, a token or a world file.
 

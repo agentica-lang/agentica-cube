@@ -11,7 +11,7 @@ struct Stopper
 end
 
 def main() -> Void
-  config = OP.run!(Config.parse(System.args()))
+  config = OP.run!(Config.parse(System.args(), Random.int(Config.MIN_SEED, Config.MAX_SEED)))
   signals = System.subscribe([System.Signal.Term, System.Signal.Int]).unwrap!
   case Storage.open(config.world)
     error(e) ->

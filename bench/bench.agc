@@ -13,6 +13,7 @@ struct Options
   smoke: Bool
   runs: Int
   only: String
+  server_options: List[String]
   env: Map[String, String]
 end
 
@@ -45,6 +46,12 @@ def parser() -> OP.Parser
       ),
       Opt(name: "runs", kind: Kind.Int, default: "3", min: some(1), help: "runs of each scenario"),
       Opt(name: "only", help: "one scenario by its name (move 100) or a group by its first word (move)"),
+      Opt(
+        name: "generator",
+        default: "flat",
+        choices: ["flat", "classic"],
+        help: "how the world of the server is made",
+      ),
       Opt(name: "profile", help: "write the VM profile of the server to this file"),
       Opt(name: "folded", kind: Kind.Flag, help: "with --profile: folded stacks, not the report"),
     ],
@@ -72,6 +79,7 @@ def options(parsed: OP.Parsed) -> Result[Options]
       smoke: OP.flag(parsed, "smoke"),
       runs: OP.int(parsed, "runs"),
       only: OP.optional_string(parsed, "only").unwrap_or(""),
+      server_options: server_options(OP.string(parsed, "generator")),
       env: env,
     ),
   )
@@ -91,7 +99,7 @@ def bench(options: Options) -> Result[Void]
     metrics: List[Report.Metric] = []
     for plan in plans
       IO.warn("run #{round} of #{options.runs}: #{plan.name}")
-      measured = try measure(plan, options.env, machine.cores)
+      measured = try measure(plan, options, machine.cores)
       metrics = metrics + measured.metrics
       warnings = warnings + measured.warnings
     end
@@ -108,8 +116,16 @@ def bench(options: Options) -> Result[Void]
   ok()
 end
 
-def measure(plan: Plan.Plan, env: Map[String, String], cores: Int) -> Result[Measured]
-  outcome = try Server.serve(env) do |server| Crowd.run(server, plan) end
+def server_options(generator: String) -> List[String]
+  if generator == "classic"
+    ["--generator", "classic", "--seed", "1"]
+  else
+    []
+  end
+end
+
+def measure(plan: Plan.Plan, options: Options, cores: Int) -> Result[Measured]
+  outcome = try Server.serve(options.env, options.server_options) do |server| Crowd.run(server, plan) end
   try Report.verify(plan, outcome)
   ok(Measured(metrics: Report.metrics(plan, outcome), warnings: Report.warnings(plan, outcome, cores)))
 end

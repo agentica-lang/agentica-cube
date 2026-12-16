@@ -15,10 +15,11 @@ def profile_env(path: String, folded: Bool) -> Map[String, String]
   end
 end
 
-## Runs `body` with a server on a free port, and stops it (SIGTERM, a clean end) whatever `body` returns.
-def serve[T](env: Map[String, String], body: Fn[Server, Result[T]]) -> Result[T]
+## Runs `body` with a server on a free port, given these options, and stops it (SIGTERM, a clean end) whatever `body`
+## returns.
+def serve[T](env: Map[String, String], options: List[String], body: Fn[Server, Result[T]]) -> Result[T]
   port = try free_port()
-  args = ["main.agc", "--port", port.to_s, "--world", ":memory:"]
+  args = ["main.agc", "--port", port.to_s, "--world", ":memory:"] + options
   process = try Process.spawn_captured(System.executable(), args, Process.Options(env: env))
   result = run(process, port, body)
   stopped = stop(process)

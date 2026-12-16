@@ -11,14 +11,14 @@ def why(result: Result[World.Level]) -> String
 end
 
 def test_the_row_of_a_height_and_a_depth() -> Result[Void]
-  level = World.generate(2, 4, 3)
+  level = World.generate(World.Generator.Flat, 2, 4, 3)
   try Test.eq(World.row_of(level, 0, 0), 0)
   try Test.eq(World.row_of(level, 0, 2), 2)
   Test.eq(World.row_of(level, 3, 2), 11)
 end
 
 def test_the_rows_of_some_numbers_are_those_of_the_level() -> Result[Void]
-  level = World.generate(2, 4, 3)
+  level = World.generate(World.Generator.Flat, 2, 4, 3)
   try Test.eq(World.rows_at(level, Set.new([11, 0])), {11: hex("00 00"), 0: hex("03 03")})
   Test.eq(World.rows_at(level, Set.new([])), {})
 end

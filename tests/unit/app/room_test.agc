@@ -9,7 +9,7 @@ import {hex, notice, padded_text} from "../../support/hex"
 # Short, so a test that waits for a tick waits little.
 TICK_MS = 5
 
-def started() -> App.Room.Ref = App.Room.start(World.generate(4, 10, 6), TICK_MS)
+def started() -> App.Room.Ref = App.Room.start(World.generate(World.Generator.Flat, 4, 10, 6), TICK_MS)
 
 def welcomed(entry: App.Entry) -> Result[App.Welcome]
   case entry
@@ -167,7 +167,7 @@ def test_a_join_gets_the_level_made_at_start_and_the_changes_since_as_the_final_
   try App.Room.edit(room, 1, edit(3, 9, 5, 1, 43))
   later: Channel[Bytes] = Channel.new()
   welcome = try welcomed(try App.Room.join(room, 2, "Bob") do |bytes| _ = later.send(bytes, 0) end)
-  try Test.eq(welcome.snapshot, App.level_packets(World.generate(4, 10, 6)))
+  try Test.eq(welcome.snapshot, App.level_packets(World.generate(World.Generator.Flat, 4, 10, 6)))
   try App.Room.ready(room, 2)
   try Test.eq(ok((try answer(later)).slice(66, 16)), ok(hex("06 00 03 00 09 00 05 2b 06 00 00 00 09 00 05 07")))
   App.Room.stop(room)
@@ -195,7 +195,7 @@ def packet_of(n: Int) -> Bytes
   hex("06") + short_bytes(block.x) + short_bytes(block.y) + short_bytes(block.z) + hex("07")
 end
 
-def built() -> App.Room.Ref = App.Room.start(World.generate(16, 16, 8), TICK_MS)
+def built() -> App.Room.Ref = App.Room.start(World.generate(World.Generator.Flat, 16, 16, 8), TICK_MS)
 
 def edits(room: App.Room.Ref, from: Int, to: Int) -> Result[Void]
   for n in from...to
@@ -226,7 +226,8 @@ def test_the_snapshot_is_renewed_at_the_limit_with_the_edits_made_while_it_was_b
   try edits(room, 0, Snapshots.LIMIT + 5)
   probe: Channel[Bytes] = Channel.new()
   welcome = try renewed_welcome(room, old, probe)
-  level = (0...Snapshots.LIMIT).reduce(World.generate(16, 16, 8)) do |level, n| World.apply(level, at_block(n)) end
+  flat = World.generate(World.Generator.Flat, 16, 16, 8)
+  level = (0...Snapshots.LIMIT).reduce(flat) do |level, n| World.apply(level, at_block(n)) end
   try Test.eq(welcome.snapshot, App.level_packets(level))
   try App.Room.ready(room, 2)
   changes = Bytes.concat((Snapshots.LIMIT...(Snapshots.LIMIT + 5)).map { |n| packet_of(n) })
@@ -236,7 +237,7 @@ end
 
 def test_a_room_stopped_while_it_builds_leaves_no_task() -> Result[Void]
   before = Task.pending_count()
-  room = App.Room.start(World.generate(256, 64, 256), TICK_MS)
+  room = App.Room.start(World.generate(World.Generator.Flat, 256, 64, 256), TICK_MS)
   out: Channel[Bytes] = Channel.new()
   try sent_by(room, 1, out)
   try edits(room, 0, Snapshots.LIMIT)

@@ -25,7 +25,9 @@ jobs:
       # A missing tool fails here, not as a skipped step later.
       - name: Check the tools
         run: |
-          for tool in make rg; do
+          # Agentica builds native/ with CC, or with cc.
+          compiler="${CC:-cc}"
+          for tool in make rg "${compiler%% *}"; do
             command -v "$tool" >/dev/null || { echo "$tool is missing" >&2; exit 1; }
           done
           echo 'x' | rg -P -q 'x(?!y)' || { echo "rg has no PCRE2" >&2; exit 1; }

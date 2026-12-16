@@ -109,6 +109,9 @@ def tick(crowd: Crowd) -> Update
   everyone = shown(crowd)
   movers = everyone.select { |player| crowd.moved.include?(player.conn) }
   all = Bytes.concat(movers.map { |player| pose_packet(player) })
+  still = crowd.with(moved: Set.new([]))
+  return nothing(still) if all.empty?
+
   deliveries: List[Delivery] = []
   offset = 0
   for player in everyone
@@ -123,7 +126,7 @@ def tick(crowd: Crowd) -> Update
     end
   end
 
-  Update(crowd: crowd.with(moved: Set.new([])), deliveries: deliveries)
+  Update(crowd: still, deliveries: deliveries)
 end
 
 private

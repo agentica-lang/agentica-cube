@@ -50,6 +50,14 @@ def a_teleport_at_the_edges_has_the_bytes_of_std_binary() -> Test.Case
   end
 end
 
+def halts_on_a_teleport_outside_the_shorts() -> Test.Case
+  Test.test("halts on a teleport outside the shorts") do
+    teleport = Protocol.Teleport(id: 0, x: 40_000, y: 0, z: 0, yaw: 0, pitch: 0)
+    task = Task.spawn do ok(Protocol.encode_server(Protocol.ServerPacket.Teleported(teleport)).length) end
+    Test.error?(Task.await(task))
+  end
+end
+
 def main() -> Void
   Test.run(
     server_cases().map(&encodes) +
@@ -57,6 +65,7 @@ def main() -> Void
       halts_on_a_chunk_of_1025_bytes(),
       a_teleport_has_its_fixed_size(),
       a_teleport_at_the_edges_has_the_bytes_of_std_binary(),
+      halts_on_a_teleport_outside_the_shorts(),
     ],
   )
 end

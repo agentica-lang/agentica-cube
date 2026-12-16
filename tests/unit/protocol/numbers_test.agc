@@ -49,3 +49,15 @@ def test_the_writers_give_the_bytes_of_std_binary_at_the_edges() -> Result[Void]
   sbytes = [-128, -1, 0, 1, 127]
   Test.eq(sbytes.map { |value| Numbers.sbyte_bytes(value) }, sbytes.map { |value| Binary.write_i8(value.to_int8!) })
 end
+
+def test_a_writer_halts_on_a_value_that_does_not_fit() -> Result[Void]
+  tasks = [
+    Task.spawn do ok(Numbers.short_bytes(32_768)) end,
+    Task.spawn do ok(Numbers.short_bytes(-32_769)) end,
+    Task.spawn do ok(Numbers.ubyte_bytes(256)) end,
+    Task.spawn do ok(Numbers.ubyte_bytes(-1)) end,
+    Task.spawn do ok(Numbers.sbyte_bytes(128)) end,
+  ]
+
+  Test.eq(tasks.map { |task| Task.await(task).ok? }, [false, false, false, false, false])
+end

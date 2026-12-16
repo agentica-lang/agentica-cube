@@ -72,7 +72,6 @@ end
 
 private
 
-# The packet of every pose of a tick, so its bytes are made in one list.
 def teleport_bytes(to: Teleport) -> Bytes
   x = unsigned_short(to.x)
   y = unsigned_short(to.y)

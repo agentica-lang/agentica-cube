@@ -17,7 +17,8 @@ way: [docs/design.md](docs/design.md). The packets and the wire facts: [docs/pro
 - The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
   run that must leave no file use it).
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
-  `--runs`, `--only`, `--generator`, `--profile`, `--folded`, `--server`); it is not a test, and no number is compared with a target. Linux only:
+  `--runs`, `--only`, `--generator`, `--profile`, `--folded`, and `--server`, `--server-path`, `--work`, `--dotnet` to
+  run cserver or MCGalaxy instead, see [docs/benchmarks.md](docs/benchmarks.md)); it is not a test, and no number is compared with a target. Linux only:
   it reads `/proc`. `make bench-smoke` runs few players for a second and fails when a scenario does not finish or
   measures nothing; CI runs it. Run `make bench` alone on the machine: the server and the players share its cores.
 

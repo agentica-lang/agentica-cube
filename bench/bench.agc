@@ -73,11 +73,7 @@ def options(parsed: OP.Parsed) -> Result[Options]
   folded = OP.flag(parsed, "folded")
   return error("--folded needs --profile") if profile.none? and folded
 
-  target = try target(parsed)
-  if target.kind != Peers.Kind.Agentica and (profile.some? or OP.string(parsed, "generator") != "flat")
-    return error("--profile and --generator are for our server only")
-  end
-
+  target = try target(parsed, profile.some?)
   env: Map[String, String] = {}
   case profile
     some(path) -> env = Server.profile_env(path, folded)
@@ -127,13 +123,14 @@ def bench(options: Options) -> Result[Void]
   ok()
 end
 
-def target(parsed: OP.Parsed) -> Result[Peers.Target]
+def target(parsed: OP.Parsed, profiled: Bool) -> Result[Peers.Target]
   Peers.target(
     OP.string(parsed, "server"),
     OP.optional_string(parsed, "server-path").unwrap_or(""),
     OP.optional_string(parsed, "work").unwrap_or(""),
     OP.optional_string(parsed, "dotnet").unwrap_or(""),
     server_options(OP.string(parsed, "generator")),
+    profiled,
   )
 end
 

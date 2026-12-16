@@ -49,6 +49,10 @@ make bench OPTS="--server mcgalaxy --server-path MCGALAXY_BUILD --dotnet DOTNET 
 Without `--dotnet`, MCGalaxy's Mono build runs under `mono`. The run is the full one: the 7 scenarios above, 3 runs,
 median. Each took under 5 minutes: 2 min 42 s for ours, 4 min 35 s for cserver, 3 min 22 s for MCGalaxy.
 
+The comparison ran on Agentica 0.46.0, while the first table is 0.45.2 (the version the project pins): our numbers
+differ a little between the two (39 against 51 ms for the median of 100 joins, and so on), from that and from the
+noise between runs.
+
 Versions: Agentica 0.46.0; cserver at commit `3f561ca` (2024-07-08), built with its `build` script (gcc 14, `-O2`);
 MCGalaxy 1.9.5.4 at commit `19a83a5` (2026-12-08), its `MCGalaxyCLI_dotnet8` project on .NET 8.0.34 (SDK 8.0.428).
 The same machine as above, alone. All three: a flat world of 256 x 64 x 256, protocol 7 clients without CPE.
@@ -78,12 +82,19 @@ The same machine as above, alone. All three: a flat world of 256 x 64 x 256, pro
   packets.
 - Poses: ours sends them every 50 ms, MCGalaxy every 50 ms too (set so), cserver at once for each pose it gets, so the
   players got every pose from cserver (1.98 million in 10 s) and about 1.9 million from the other two.
-- cserver runs one loop with a pause of about 8 ms per turn, and compresses the level for each joining player in
-  slices of that turn, shared by everybody who joins: a join takes seconds with little CPU. Its edits come back in
-  about 45 ms; why was not looked into. MCGalaxy runs a full collection of its memory for each level it sends.
+- cserver runs one loop: each turn does its work, then sleeps 7 ms (1000/128). Its joins are slow because a turn
+  accepts one connection (about 0.8 s for 100) and gives each joining player a slice of one turn to compress its level
+  (its `src/client.c`, lines 978-982); with more than 7 joiners the slice is 0 ms, so a player gets one chunk of
+  10 KiB of the level per turn, about 410 turns for 4 MiB. They cost CPU because the level is compressed once for
+  each joiner. Its CPU is low only in the steady rows (moves, edits, idle).
+- cserver never sets `TCP_NODELAY`, so the kernel holds its small packets until the client acknowledges the last ones
+  (Nagle's algorithm). With the shim also setting it, its edit latency p99 fell from 49 to 15 ms in a one-run check;
+  the table is without it.
+- MCGalaxy runs a full collection of its memory for each level it sends.
 - Our server keeps its world in memory (`--world :memory:`). The others keep theirs on disk as they do: MCGalaxy writes
-  its database of block changes and the level; cserver saves at its stop. Neither has a handler for SIGTERM, so both
-  end at once, without their save at stop.
+  its database of block changes and the level; cserver saves at its stop. Neither saves on SIGTERM: MCGalaxy has no
+  handler for it and ends at once; cserver's own code handles only SIGINT, and the readline library it loads defers
+  SIGTERM until the console's input wakes it, so the benchmark closes that input after the signal, and it ends at once.
 - None of the three starts child processes, so `/proc` of the server's process covers it whole.
 
 Settings changed so that the load is not cut, written in each run's folder:
@@ -92,8 +103,10 @@ Settings changed so that the load is not cut, written in each run's folder:
   `worlds-list=world:256x64x256:flat`.
 - cserver lets 4 players come from one address, and its code clamps the setting to 5; all the players of the benchmark
   come from 127.0.0.1. The benchmark builds `bench/peer_addr_shim.c` and loads it into cserver only (`LD_PRELOAD`): it
-  gives each accepted connection its own address (127.x.y.z) and changes nothing else. A real server, with players from
-  many addresses, does not hit this cap.
+  gives each accepted connection its own address (127.x.y.z). A real server, with players from many addresses, does not
+  hit this cap. One side effect: cserver's check of `max-players` counts only the players of the same address
+  (`TryToGetIDFor` in its `src/server.c`), so with the shim it never fires; the benchmark has at most 120 players,
+  under the 127 set, so it changes nothing here.
 - MCGalaxy (`properties/server.properties`): `verify-names=false`, `block-spam-check=false`, `ip-spam-check=false`,
   `max-players=127`, `max-guests=127`, `listen-ip=127.0.0.1`, `position-interval=50` (our tick; its default is 100).
 - MCGalaxy, so that nothing leaves the machine: `check-updates=false`, and its heartbeat goes to a closed local port.

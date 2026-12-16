@@ -1,17 +1,24 @@
 import Peers from "../../../bench/peers"
 
 def test_our_server_needs_no_build_and_keeps_its_options() -> Result[Void]
-  target = try Peers.target("agentica", "", "", "", ["--generator", "classic"])
+  target = try Peers.target("agentica", "", "", "", ["--generator", "classic"], false)
   try Test.eq(target.kind, Peers.Kind.Agentica)
   Test.eq(target.options, ["--generator", "classic"])
 end
 
 def test_another_server_needs_its_build_and_a_work_folder() -> Result[Void]
-  try Test.error?(Peers.target("cserver", "", "work", "", []))
-  try Test.error?(Peers.target("mcgalaxy", "build", "", "", []))
-  try Test.error?(Peers.target("cserver", "build", "work", "dotnet", []))
-  target = try Peers.target("mcgalaxy", "build", "work", "dotnet", [])
+  try Test.error?(Peers.target("cserver", "", "work", "", [], false))
+  try Test.error?(Peers.target("mcgalaxy", "build", "", "", [], false))
+  try Test.error?(Peers.target("cserver", "build", "work", "dotnet", [], false))
+  target = try Peers.target("mcgalaxy", "build", "work", "dotnet", [], false)
   Test.eq(target.kind, Peers.Kind.Mcgalaxy)
+end
+
+def test_another_server_takes_neither_our_options_nor_the_profile() -> Result[Void]
+  try Test.error?(Peers.target("cserver", "build", "work", "", ["--generator", "classic", "--seed", "1"], false))
+  try Test.error?(Peers.target("mcgalaxy", "build", "work", "", [], true))
+  target = try Peers.target("agentica", "", "", "", ["--generator", "classic", "--seed", "1"], true)
+  Test.eq(target.kind, Peers.Kind.Agentica)
 end
 
 def test_cserver_gets_the_port_the_flat_world_and_its_most_connections_from_one_address() -> Result[Void]

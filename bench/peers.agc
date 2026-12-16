@@ -32,21 +32,32 @@ struct Setup
   shim: String
 end
 
-## The target of `--server`; another server needs its build and a work folder.
-def target(name: String, path: String, work: String, dotnet: String, options: List[String]) -> Result[Target]
+## The target of `--server`; another server needs its build and a work folder, and takes neither our options nor the
+## profile of our VM.
+def target(
+  name: String,
+  path: String,
+  work: String,
+  dotnet: String,
+  options: List[String],
+  profiled: Bool,
+) -> Result[Target]
   kind = kind_of(name)
-  if kind != Kind.Agentica and (path == "" or work == "")
-    return error("--server #{name} needs --server-path and --work")
+  return error("--dotnet is for MCGalaxy only") if dotnet != "" and kind != Kind.Mcgalaxy
+  if kind == Kind.Agentica
+    return ok(Target(name: name, kind: kind, path: path, work: work, dotnet: dotnet, options: options))
   end
 
-  return error("--dotnet is for MCGalaxy only") if dotnet != "" and kind != Kind.Mcgalaxy
+  return error("--server #{name} needs --server-path and --work") if path == "" or work == ""
+  return error("--profile and --generator are for our server only") if profiled or not options.empty?
 
   ok(Target(name: name, kind: kind, path: path, work: work, dotnet: dotnet, options: options))
 end
 
 ## Makes what every run of the target shares: MCGalaxy's level, which its console makes in a server of its own, or
-## cserver's shim.
-def prepare(target: Target) -> Result[Setup]
+## cserver's shim. The paths become absolute, for the servers run in folders of their own.
+def prepare(given: Target) -> Result[Setup]
+  target = try absolute(given)
   case target.kind
     Kind.Agentica -> ok(Setup(target: target, level: "", shim: ""))
     Kind.Cserver -> ok(Setup(target: target, level: "", shim: try build_shim(target.work)))
@@ -85,7 +96,7 @@ def launch(setup: Setup, port: Int) -> Result[Server.Launch]
 end
 
 ## cserver's configs/server.cfg: one flat world of the benchmark's size, the most players it takes and the most
-## connections it allows from one address (its maximum, 5).
+## connections it allows from one address (5 at most, which lets 4 players in).
 def cserver_config(port: Int) -> String
   lines = [
     "server-ip=127.0.0.1",
@@ -173,10 +184,17 @@ def write_files(dir: String, files: Map[String, String]) -> Result[Void]
   ok()
 end
 
-# cserver lets 5 connections come from one address; all the players of the benchmark come from 127.0.0.1.
+# cserver lets 4 players come from one address (its setting is clamped to 5); all the players of the benchmark come
+# from 127.0.0.1.
+def absolute(target: Target) -> Result[Target]
+  return ok(target) if target.kind == Kind.Agentica
+
+  try Dir.mkdir(target.work)
+  ok(target.with(path: try Path.real(target.path), work: try Path.real(target.work)))
+end
+
 def build_shim(work: String) -> Result[String]
-  try Dir.mkdir(work)
-  library = "#{try Path.real(work)}/peer_addr_shim.so"
+  library = "#{work}/peer_addr_shim.so"
   compiler = try Process.spawn_captured("cc", ["-shared", "-fPIC", "-O2", "-o", library, SHIM, "-ldl"])
   built = try Process.output(compiler, BUILD_MS)
   code = try Process.wait(compiler, BUILD_MS)

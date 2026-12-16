@@ -25,6 +25,7 @@ export Packets.Turn
 export Packets.ServerChat
 export Packets.ServerPacket
 export Decode.decode_client
+export Decode.decode_edit
 export Decode.decode_pose
 export Encode.encode_server
 export Frame.Reader

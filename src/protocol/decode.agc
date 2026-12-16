@@ -7,10 +7,20 @@ import Text from "text"
 def decode_client(frame: Bytes) -> Result[Packets.ClientPacket]
   case frame[0]
     0 -> identification(frame)
-    5 -> ok(block_edit(frame))
+    5 -> ok(Packets.ClientPacket.Edit(decode_edit(frame)))
     8 -> ok(Packets.ClientPacket.Move(decode_pose(frame)))
     _ -> chat(frame)
   end
+end
+
+def decode_edit(frame: Bytes) -> Packets.BlockEdit
+  Packets.BlockEdit(
+    x: Numbers.read_short(frame, 1),
+    y: Numbers.read_short(frame, 3),
+    z: Numbers.read_short(frame, 5),
+    mode: Numbers.read_ubyte(frame, 7),
+    block: Numbers.read_ubyte(frame, 8),
+  )
 end
 
 def decode_pose(frame: Bytes) -> Packets.ClientPose
@@ -30,18 +40,6 @@ def identification(frame: Bytes) -> Result[Packets.ClientPacket]
   name = try Text.unpack_text(frame.slice(2, 64))
   version = Numbers.read_ubyte(frame, 1)
   ok(Packets.ClientPacket.Identify(Packets.Identification(version: version, name: name)))
-end
-
-def block_edit(frame: Bytes) -> Packets.ClientPacket
-  edit = Packets.BlockEdit(
-    x: Numbers.read_short(frame, 1),
-    y: Numbers.read_short(frame, 3),
-    z: Numbers.read_short(frame, 5),
-    mode: Numbers.read_ubyte(frame, 7),
-    block: Numbers.read_ubyte(frame, 8),
-  )
-
-  Packets.ClientPacket.Edit(edit)
 end
 
 def chat(frame: Bytes) -> Result[Packets.ClientPacket]

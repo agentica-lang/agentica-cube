@@ -11,7 +11,10 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
-  `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
+  `--ping-ms`, `--idle-ms`, `--packet-rate`, `--world`, `--save-ms`); `make run OPTS="--port 0"` takes a free port. Ctrl-C
+  or SIGTERM stops it.
+- The world is saved in `--world FILE` (`world.db`, ignored by git; `:memory:` saves nothing, so the benchmark and any
+  run that must leave no file use it). It needs the system `libsqlite3.so.0`.
 - `make bench` runs the benchmark of the server and prints a table (`OPTS` goes to it: `--help` lists `--smoke`,
   `--runs`, `--only`, `--profile`, `--folded`); it is not a test, and no number is compared with a target. Linux only:
   it reads `/proc`. `make bench-smoke` runs few players for a second and fails when a scenario does not finish or
@@ -43,7 +46,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 
 ```text
 README.md, ROADMAP.md           what the project is; the phases, the wire facts and the packet table
-agentica.toml, agentica.lock   manifest (Agentica version, dock, [style]) and the lock of the packages
+agentica.toml, agentica.lock   manifest (Agentica version, dock, db, [style]) and the lock of the packages
 Makefile                       install, check, fmt-check, test, coverage, coupling, run, bench, bench-smoke
 main.agc                       composition root, the only file that sees all parts: options, signals, the server
 .github/workflows/ci.yml       CI
@@ -62,9 +65,11 @@ src/
 ├── world/                     blocks and the level, pure
 │   ├── world.agc              facade
 │   ├── block.agc              the block ids of the flat level, air, the range a player may create
-│   ├── level.agc              Level: dimensions, one row of blocks per (y, z) in wire order; inside?, get, put
+│   ├── level.agc              Level: dimensions, one row of blocks per (y, z) in wire order; inside?, get, put, row_of,
+│   │                          rows_at, restore (a level read from outside, checked)
 │   ├── edit.agc               Edit and apply: the rules of a block edit, a new level or a refusal
-│   └── flat.agc               the flat generator and the spawn point
+│   ├── flat.agc               the flat generator and the spawn point
+│   └── store.agc              Store: the port that keeps the level between runs (load, create, save rows, close)
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
 │   ├── name.agc               the name rule
@@ -79,7 +84,13 @@ src/
 │   ├── join.agc               the flat level, the level packets (made once per snapshot), the packet of the own spawn
 │   ├── movement.agc           the spawn pose, the bounds of a pose in a level, the teleport packet
 │   ├── crowd.agc              who is online, loading or shown, and the bytes each one gets for an event, pure
-│   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say
+│   ├── opening.agc            the level of a start: the saved one, or the flat one made and created in the store
+│   ├── saver.agc              the saver task: asks the room for the changed rows, saves them, once more at stop
+│   └── room.agc               the room actor, owner of the level and the crowd: join, ready, leave, move, edit, say,
+│                              handover
+├── storage/                   the stores of the world, the only importer of pkg/db
+│   ├── storage.agc            facade: open
+│   └── sqlite.agc             Store in a SQLite file: tables world and level_rows, user_version, header check
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
     ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler
@@ -97,13 +108,16 @@ bench/                         the benchmark of the server, in Agentica; may use
 ├── stats.agc                  percentiles of counts by value, the median and spread of runs
 └── report.agc                 the metrics of a run, the markdown table, the warnings
 tests/
-├── unit/                      mirrors src/ and bench/: app, bench, net, players, protocol, world, config_test.agc
+├── unit/                      mirrors src/ and bench/: app, bench, net, players, protocol, storage, world, config_test.agc
 ├── functional/                handshake_test.agc, session_test.agc, room_test.agc, edit_test.agc,
-                               multiplayer_test.agc, consistent_join_test.agc, chat_test.agc: real TCP on port 0
+                               multiplayer_test.agc, consistent_join_test.agc, chat_test.agc, persistence_test.agc:
+                               real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (the
                                client packets as a test type, to bytes and back; server packets from bytes; the level
                                stream), hex.agc (hex bytes, the 0x0d packet of a message or notice), vectors.agc
-                               (packets with their bytes)
+                               (packets with their bytes), memory_store.agc (a Store in memory, and one that fails to save),
+                               store_contract.agc (what every store does: run by the memory and the SQLite store),
+                               folder.agc (a folder under coverage/ that a test makes and removes)
 scripts/                       tools in Agentica: coverage.agc (the gate), coverage_gate.agc and its test
 ```
 
@@ -146,7 +160,7 @@ main.agc, tests/            may import everything
   facade re-exports with `export`. Agentica has no folder privacy (only `private` inside a file), so `make coupling`
   searches the imports and the I/O names. `config` is a leaf with no import from `src`, so `net` may import it: a copy
   of its struct for `net` would repeat every field.
-- I/O stays at the edge: `dock` only in `src/net`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
+- I/O stays at the edge: `dock` only in `src/net`; `pkg/db` only in `src/storage`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
   `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net`, `bench/` and `main.agc`;
   the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function.
   The pure folders may not name any of them.
@@ -209,6 +223,19 @@ main.agc, tests/            may import everything
   printable ASCII into `?` and the player stays (names keep the strict rule); a text starting with `/` is plain text.
   `Name joined` (to every ready player, the new one included) and `Name left` (to the others, for a shown player) are
   0x0d with id 255, which the client paints yellow. The text of a message is never logged.
+- Store: `world.Store` is a struct of functions that speaks only of the level: `load` (the level, or none when nothing
+  was saved), `create` (a whole level, the first time), `save` (rows by number, all or nothing) and `close`. No SQL,
+  path or connection in it, so that a key-value store fits it as a table does: a new store runs the contract in
+  `tests/support/store_contract.agc`. `storage` builds one and `main.agc` opens it and hands it to `Net.start`, which owns
+  it and closes it at stop or when the start fails. A level read from outside is checked once, by `World.restore`.
+- Saving: the room keeps the numbers of the rows that changed since the last hand-over (`Room.handover`: the immutable
+  level and the numbers, which it then forgets); the saver (`app/saver.agc`) is one task that asks every `--save-ms`
+  and saves only when rows changed; a failed save is logged and its rows go with the next ones, the server goes on. No
+  disk work runs in the room. `Net.stop`: dock stops (no more edits), the saver hands over and saves a last time, the
+  room stops, the store closes; `main` waits for it. At start a saved world wins over `--width`, `--height` and
+  `--length` (a warning says so); a file that is not a world is refused from its header before SQLite opens it, and a
+  world with the wrong tables or rows stops the start; none of them is written. `--world :memory:` keeps the world in
+  memory only. Two servers on one file are not protected: each saves its own rows.
 - The level is made once at start and shared; it is an immutable value.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason

@@ -4,3 +4,5 @@ deps/
 *.agcb
 /world/
 *.world
+world.db
+world.db-journal

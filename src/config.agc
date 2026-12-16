@@ -16,6 +16,7 @@ struct Config
   length: Int
   ping_ms: Int
   idle_ms: Int
+  packet_rate: Int
 end
 
 ## The configuration of command-line words, or the first option that is wrong.
@@ -33,6 +34,7 @@ def parse(args: List[String]) -> Result[Config]
     length: OP.int(parsed, "length"),
     ping_ms: OP.int(parsed, "ping-ms"),
     idle_ms: OP.int(parsed, "idle-ms"),
+    packet_rate: OP.int(parsed, "packet-rate"),
   )
 
   try wire_text("name", config.server_name)
@@ -71,6 +73,13 @@ def parser() -> OP.Parser
         min: some(1),
         max: some(MAX_DEADLINE_MS),
         help: "a client silent this long is closed",
+      ),
+      Opt(
+        name: "packet-rate",
+        kind: Kind.Int,
+        default: "100",
+        min: some(1),
+        help: "packets a second a client may send, in a burst of as many",
       ),
     ],
   )

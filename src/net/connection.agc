@@ -3,12 +3,20 @@
 import Dock from "pkg/dock/dock"
 import Logger from "std/logger"
 import App from "../app/app"
+import Bucket from "bucket"
 import Protocol from "../protocol/protocol"
 import {Config} from "../config"
 
+## What every connection of a server shares: the options, the room and the clock in milliseconds.
+struct Shared
+  config: Config
+  room: App.Room.Ref
+  clock: Fn[Int]
+end
+
 ## The handler of dock: when it returns, dock writes what was sent and closes the socket.
-def serve(conn: Dock.Conn, config: Config, level: App.Level) -> Void
-  case session(conn, config, level)
+def serve(conn: Dock.Conn, shared: Shared) -> Void
+  case session(conn, shared)
     error(e) -> end_session(conn, e)
     ok(_) -> nil
   end
@@ -24,11 +32,35 @@ struct Opened
   frames: Protocol.Frames
 end
 
+# One player in the room: what the loop of its frames needs besides its own state.
+struct Play
+  conn: Dock.Conn
+  shared: Shared
+  welcome: App.Welcome
+end
+
 # A session only ends with an error: the client left, or it was refused.
-def session(conn: Dock.Conn, config: Config, level: App.Level) -> Result[Void]
-  opened = try identify(conn, config.handshake_ms)
+def session(conn: Dock.Conn, shared: Shared) -> Result[Void]
+  opened = try identify(conn, shared.config.handshake_ms)
   name = try App.admit(opened.identification)
   Logger.info("identified", {"address": conn.peer, "name": name})
+  case try asked(App.Room.join(shared.room, conn.id, name))
+    App.Entry.Refused(reason) -> error(reason)
+    App.Entry.Welcomed(welcome) -> play(Play(conn: conn, shared: shared, welcome: welcome), name, opened.frames)
+  end
+end
+
+# The room is not answering: the server is ending, and there is nobody to tell.
+def asked(answer: Result[App.Entry]) -> Result[App.Entry]
+  case answer
+    ok(entry) -> ok(entry)
+    error(_) -> error("room unavailable", kind: "net.room")
+  end
+end
+
+def play(play: Play, name: String, opened: Protocol.Frames) -> Result[Void]
+  conn = play.conn
+  config = play.shared.config
   info = Protocol.ServerInfo(
     version: Protocol.CLASSIC_VERSION,
     name: config.server_name,
@@ -37,12 +69,12 @@ def session(conn: Dock.Conn, config: Config, level: App.Level) -> Result[Void]
   )
 
   hello = Protocol.encode_server(Protocol.ServerPacket.Hello(info))
-  joined = App.join_packets(level, name)
+  joined = App.join_packets(play.welcome.level, play.welcome.spawn, name)
   sent = Dock.send(conn, hello + joined)
   return error("connection closed", kind: "net.closed") if not sent.ok?
 
   pinger = Task.spawn do ping(conn, config.ping_ms) end
-  ended = read_session(conn, opened.frames)
+  ended = read_session(play, opened)
   Task.cancel(pinger)
   ended
 end
@@ -67,28 +99,64 @@ def ping(conn: Dock.Conn, period_ms: Int) -> Void
   end
 end
 
-# What 0x05, 0x08 and 0x0d say is ignored for now; the frames only keep the stream in step.
-def read_session(conn: Dock.Conn, opened: Protocol.Frames) -> Result[Void]
+# Every frame costs a token. Of the frames only 0x08 has an effect for now; the others keep the stream in step.
+def read_session(play: Play, opened: Protocol.Frames) -> Result[Void]
+  clock = play.shared.clock
   reader = opened.reader
-  try only_play(opened.packets)
+  bucket = Bucket.full(play.shared.config.packet_rate, clock.call())
+  last = play.welcome.spawn
+  packets = opened.packets
   while true
-    data = try Dock.recv(conn, READ_SIZE)
+    for packet in packets
+      bucket = try Bucket.take(bucket, clock.call())
+      last = try handle(play, packet, last)
+    end
+
+    data = try Dock.recv(play.conn, READ_SIZE)
     return error("connection closed", kind: "net.closed") if data.empty?
 
     frames = try Protocol.read_frames(reader, data)
-    try only_play(frames.packets)
+    packets = frames.packets
     reader = frames.reader
   end
 
   ok()
 end
 
-def only_play(packets: List[Bytes]) -> Result[Void]
-  for packet in packets
-    return error("unexpected identification") if packet[0] == 0
+# The pose the client has, as far as the server knows, after one more frame.
+def handle(play: Play, packet: Bytes, last: App.Pose) -> Result[App.Pose]
+  case packet[0]
+    0 -> error("unexpected identification")
+    8 -> follow(play, try Protocol.decode_client(packet), last)
+    _ -> ok(last)
+  end
+end
+
+# The id field of the packet is ignored: the connection says who moves.
+def follow(play: Play, packet: Protocol.ClientPacket, last: App.Pose) -> Result[App.Pose]
+  case packet
+    Protocol.ClientPacket.Move(wire) ->
+      pose = App.Pose(x: wire.x, y: wire.y, z: wire.z, yaw: wire.yaw, pitch: wire.pitch)
+      move(play, pose, last)
+    _ -> ok(last)
+  end
+end
+
+# An equal pose is dropped, an allowed one goes to the room, and one too far out sends the player back to the spawn.
+def move(play: Play, pose: App.Pose, last: App.Pose) -> Result[App.Pose]
+  return ok(last) if pose == last
+
+  if App.allowed?(play.welcome.level, pose)
+    App.Room.move(play.shared.room, play.conn.id, pose)
+    return ok(pose)
   end
 
-  ok()
+  spawn = play.welcome.spawn
+  App.Room.move(play.shared.room, play.conn.id, spawn)
+  sent = Dock.send(play.conn, App.teleport_packet(spawn))
+  return error("connection closed", kind: "net.closed") if not sent.ok?
+
+  ok(spawn)
 end
 
 # One deadline for the whole identification: a client that sends a byte at a time gets no more time.

@@ -11,7 +11,7 @@ end
 def main() -> Void
   config = OP.run!(Config.parse(System.args()))
   signals = System.subscribe([System.Signal.Term, System.Signal.Int]).unwrap!
-  case Net.start(config)
+  case Net.start(config, &now_ms)
     error(e) ->
       IO.warn("cannot start: #{e.message}")
       System.exit(1)
@@ -38,3 +38,5 @@ def stop_on_signal(stopper: Stopper) -> Void
 
   _ = Net.stop(stopper.server)
 end
+
+def now_ms() -> Int = Time.monotonic_ms()

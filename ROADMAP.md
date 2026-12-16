@@ -1,7 +1,7 @@
 # Roadmap
 
 The phases of the first version (Minecraft Classic 0.30, protocol version 7), in order. Done so far: the skeleton, the
-CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 and 2. What the
+CI, the codec of the `protocol` context (every packet of the table below, whole) and phases 1 to 3. What the
 project is: [README.md](README.md). How to run it, its conventions and its files: [AGENTS.md](AGENTS.md).
 
 Each phase ends with something that runs and is tested. A phase adds to the code only what it needs. No dates and no
@@ -11,10 +11,9 @@ Planned layout of what later phases add (the files that exist are in AGENTS.md):
 
 ```text
 src/world/    block.agc (ids 0 to 49, which may be created), level.agc (get, set, version), store.agc (the Store port)
-src/players/  roster.agc (ids 0 to 126), pose.agc (position, bounds, "did it change"), chat.agc (cleaning, lines of 64)
+src/players/  chat.agc (cleaning, lines of 64)
 src/protocol/ movement.agc (smallest packet for a pose change)
-src/app/      room.agc (the room actor), saver.agc (saves snapshots when the level changed)
-src/net/      bucket.agc (token bucket, pure, takes the clock: packet, edit and chat rates)
+src/app/      saver.agc (saves snapshots when the level changed)
 src/storage/  storage.agc (facade), memory.agc (tests, and running without saving), file.agc (format, atomic write)
 bench/        the benchmark program and its clients
 ```
@@ -141,28 +140,43 @@ Goal: the client loads a flat level and stands on it.
 - Manual, done with ClassiCube 1.4.0: the level loads, the player stands at (128, 32, 128) and stays connected for
   about 50 seconds without moving.
 
-## Phase 3: player movement
+## Phase 3: player movement (done)
 
 Goal: the server follows one player's position.
 
 - Includes: the `players` context (ids, names, pose); the room actor, the one owner of the roster and the level;
   validation of 0x08 (the id field is ignored, the connection's own id is used); a teleport back (0x08 to the
-  player) when a pose is outside the allowed bounds; a limit on position packets per second.
+  player) when a pose is outside the allowed bounds; a limit on packets per second.
 - Design: the room actor owns the level and the roster. Why both: a join must read the level and register for later
   changes in one step, and one mailbox gives that order for free; two actors would need a protocol between them.
   Others reach them by messages; `snapshot` returns a value. A connection casts its pose into the room and goes on; a
   full room mailbox drops the move (poses are soft state), never blocks the reader. The room does O(1) work per move.
-  Rates: a token bucket per client (owned by the connection task, the clock passed in) for packets, edits and chat;
-  over the limit is a warning once, then a disconnect.
+  Rates: one token bucket per connection (owned by the connection task, the clock passed in) for all its packets.
 - Leaves out: showing the player to anyone else.
 - Packets: 0x08 from the client; 0x08 teleport to the client.
-- Automated: through the in-process room handle, valid poses are stored and read back; a pose far outside the level
-  stays unchanged and gets a teleport to the last good one; an invalid id field is ignored; a flood of 0x08 ends in
-  a disconnect. Unit: pose bounds with fixed vectors, the limit with an injected clock.
-- Manual: walking, jumping and flying in ClassiCube show no rubber-banding; walking off the edge is handled by the
-  chosen bounds policy.
-- Risks: ClassiCube sends a position every tick even when idle, so equal poses must be cheap to detect and drop.
-- Open: bounds policy (strict level box, or a margin around it); the position packet limit.
+- Automated: through the in-process room handle, a join gives the id, the level and the spawn, a name in use or a
+  full roster is refused, a leave frees the name and the id once, a move replaces the pose; over real TCP, a second
+  connection with the same name in another case is refused and the name is free after the first leaves abruptly, a
+  pose far outside gets the teleport to the spawn, a flood is a kick, and the server ends when the room does. Unit:
+  the roster (127 players, reuse of ids, names by case, a late leave), the pose bounds at each edge, the bucket with an
+  injected clock.
+- Manual, to do with ClassiCube: walking, jumping and flying show no rubber-banding (no teleport inside the bounds);
+  walking off the edge and into the void ends at the spawn and not in a loop; closing the client and joining again
+  with the same name works.
+- Risks: ClassiCube sends a position every tick even when idle, so equal poses are dropped by the connection without
+  a message to the room. A client that reconnects in the milliseconds before the leave of its old connection reaches
+  the room is refused as "name already in use".
+- Done: a pose may be up to 128 blocks outside the level on any side, above and below included, in wire units
+  (-4096 to (side + 128) * 32; at most 12,288 with a side of 256, inside the shorts of the wire). Beyond that the
+  answer is a teleport to the spawn, not to the last good pose, so a player who falls into the void cannot loop; the
+  room takes the spawn as the pose too. One bucket per connection counts every frame, equal poses included:
+  `--packet-rate` 100 a second by default with a burst of as many, five times what ClassiCube sends in poses (20 a
+  second) with room for edits and chat; an empty bucket is a kick ("too many packets"), with no warning step and no
+  separate buckets for edits and chat, so phases 4 and 6 add no rate of their own. Names are unique ignoring case. The
+  roster entry belongs to dock's connection id: `Dock.on_close` sends the leave, which covers a normal end, a kick, a
+  crash of the handler and `Dock.stop`, and a late or repeated leave never frees a newer player of the same name or
+  id. `Dock.watch` ends the server with an error when the room ends. The clock is `Time.monotonic_ms`, passed from
+  `main` to `Net.start`.
 
 ## Phase 4: place and break blocks
 
@@ -170,12 +184,12 @@ Goal: the client edits the level and the server has the last word.
 
 - Includes: 0x05 handling in the room: bounds, mode (0 or 1), block id (1 to 49 to create; destroy always makes air;
   the block field is ignored for destroy; layer y=0 cannot be broken); the server answers the sender with 0x06 holding
-  the real block, which also reverts a refused edit on the client; a limit on edits per second. A refused edit is
-  answered with the real block, a refused pose with a teleport.
+  the real block, which also reverts a refused edit on the client; edits count in the packet bucket of phase 3. A
+  refused edit is answered with the real block, a refused pose with a teleport.
 - Leaves out: telling other players.
 - Packets: 0x05 from the client; 0x06 to the sender.
 - Automated: a place is confirmed by 0x06; a second connection joining later receives it in its level; out of range,
-  mode 2 and block 200 are refused and answered with the unchanged block; an edit flood is a disconnect. Unit:
+  mode 2 and block 200 are refused and answered with the unchanged block. Unit:
   `World.set_block` cases with fixed vectors.
 - Manual: placing and breaking work, a block placed on the bottom layer or outside the level is put back.
 - Risks: the client applies an edit before the server answers, so a refusal must always be answered.
@@ -221,13 +235,14 @@ Goal: several players see each other and the same level.
 Goal: players talk to each other.
 
 - Includes: 0x0d from the client; cleaning of the text (printable ASCII); lines of at most 64 characters, long text
-  split; broadcast with the sender's id; notices for join and leave with id 255; a limit on messages per second.
+  split; broadcast with the sender's id; notices for join and leave with id 255; messages count in the packet bucket of
+  phase 3.
 - Design: chat is a module of `players`, not a context: no state, two small functions. It becomes a context with
   commands, channels or history.
 - Leaves out: commands, private messages, history.
 - Packets: 0x0d both ways.
 - Automated: A says "hello" and B receives the 66-byte packet with `A: hello` padded; a long message arrives as
-  several packets in order; bytes below 0x20 and above 0x7E are refused; a flood gets a warning, then a disconnect.
+  several packets in order; bytes below 0x20 and above 0x7E are refused.
   Unit: the splitting with fixed vectors.
 - Manual: messages show with names; join and leave notices are yellow; a message starting with `/` is treated as
   text.

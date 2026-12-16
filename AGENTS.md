@@ -11,7 +11,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
   (`--host`, `--port`, `--name`, `--motd`, `--handshake-ms`, `--max-connections`, `--width`, `--height`, `--length`,
-  `--ping-ms`, `--idle-ms`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
+  `--ping-ms`, `--idle-ms`, `--packet-rate`); `make run OPTS="--port 0"` takes a free port. Ctrl-C or SIGTERM stops it.
 
 ## Tests and checks
 
@@ -62,18 +62,23 @@ src/
 │   └── flat.agc               the flat generator and the spawn point
 ├── players/                   who is online, pure
 │   ├── players.agc            facade
-│   └── name.agc               the name rule
+│   ├── name.agc               the name rule
+│   ├── pose.agc               position and orientation in wire units, and the bounds of a position
+│   └── roster.agc             ids 0 to 126, names unique ignoring case, join, leave, find, move
 ├── app/                       use cases
 │   ├── app.agc                facade
 │   ├── admission.agc          who may join: the version and the name of an identification
-│   └── join.agc               the flat level, and the packets of a join: the level, then the own spawn
+│   ├── join.agc               the flat level, and the packets of a join: the level, then the own spawn
+│   ├── movement.agc           the spawn pose, whether a level allows a pose, the teleport packet
+│   └── room.agc               the room actor: owns the level and the roster; join, leave, move, roster
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
-    ├── server.agc             starts dock (accept loop, one task per client, outbox) with our handler
-    └── connection.agc         the handler, one client: handshake, join, ping task, frames until it leaves
+    ├── server.agc             starts the room and dock (accept loop, one task per client, outbox) with our handler
+    ├── connection.agc         the handler, one client: handshake, join, ping task, frames until it leaves
+    └── bucket.agc             token bucket of a connection's packets, pure, takes the time as an argument
 tests/
-├── unit/                      mirrors src/: app, players, protocol, world, config_test.agc
-├── functional/                handshake_test.agc, session_test.agc: real TCP on port 0
+├── unit/                      mirrors src/: app, net, players, protocol, world, config_test.agc
+├── functional/                handshake_test.agc, session_test.agc, room_test.agc: real TCP on port 0
 └── support/                   client.agc (real TCP client, server on port 0, log waits), wire.agc (client packets to
                                bytes, server packets from bytes, the level stream), hex.agc, vectors.agc (packets
                                with their bytes)
@@ -120,7 +125,7 @@ main.agc, tests/            may import everything
   of its struct for `net` would repeat every field.
 - I/O stays at the edge: `dock` only in `src/net`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
   `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net` and `main.agc`;
-  `Time.now_ms` only in `main.agc`. The pure folders may not name any of them.
+  the clock (`Time.monotonic_ms`) only in `main.agc`, which passes it to `Net.start` as a function. The pure folders may not name any of them.
 - Reuse the organisation's packages (github.com/agentica-lang/packages). TCP goes through `dock`: write no listener,
   writer or outbox of our own. Before building generic infrastructure, look there for a package that does it.
 - Validate a value once, where it enters (wire bytes, options, files), then trust it. Inner functions do not re-check
@@ -137,6 +142,17 @@ main.agc, tests/            may import everything
   state. One ping task per client, cancelled when the session ends; tests check `Task.pending_count` after the end.
   `--idle-ms` is dock's `idle_ms` (a read that waits that long closes the socket). `--ping-ms` stays under
   the 30 s after which ClassiCube drops a silent server.
+- The room is one actor that owns the level and the roster; the connection reaches it through `App.Room`: `join` is a
+  call, `move` and `leave` are casts. A refused join (name taken, roster full) is a kick with our words. The roster
+  entry belongs to dock's connection id, and `Dock.on_close` sends the leave, so every way out frees it once: a
+  second leave, or one that comes after a new connection took the same name or id, finds nothing. `Dock.watch` ties
+  the server to the room task, so a crash of the room ends the server with an error; `Net.stop` ends dock, then the
+  room.
+- Net, pose (0x08): the id field is ignored. The connection drops a pose equal to the last one, casts the others
+  into the room (a full mailbox drops the move: poses are soft state), and answers a pose more than 128 blocks outside
+  the level, on any side, with a teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes
+  the spawn as the pose. Every frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as
+  many); an empty bucket is a kick, with no warning.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

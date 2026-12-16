@@ -3,11 +3,19 @@
 import Logger from "std/logger"
 import Config from "../../src/config"
 import Net from "../../src/net/net"
+import {hex, padded, padded_text} from "hex"
 import {server_frame_size} from "wire"
 
 READ_TIMEOUT_MS = 5_000
 
-def start(options: List[String]) -> Net.Server = Net.start(Config.parse(["--port", "0"] + options).unwrap!).unwrap!
+def start(options: List[String]) -> Net.Server
+  Net.start(Config.parse(["--port", "0"] + options).unwrap!, &now_ms).unwrap!
+end
+
+def now_ms() -> Int = Time.monotonic_ms()
+
+## The identification of a player: version 7, the name, a key and the last byte.
+def identify_as(name: String) -> Bytes = hex("00 07") + padded_text(name, 64) + padded("2d", 64) + hex("00")
 
 def connect(server: Net.Server) -> TCP.Socket = TCP.connect("127.0.0.1", server.port, READ_TIMEOUT_MS).unwrap!
 
@@ -86,8 +94,8 @@ end
 
 ## Waits, yielding, until the tasks that were cancelled have ended and no more than `before` are left.
 def tasks_back_to?(before: Int) -> Bool
-  deadline = Time.now_ms() + READ_TIMEOUT_MS
-  while Task.pending_count() > before and Time.now_ms() < deadline
+  deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
+  while Task.pending_count() > before and Time.monotonic_ms() < deadline
     Task.sleep(0)
   end
 

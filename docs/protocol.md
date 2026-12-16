@@ -1,6 +1,6 @@
 # The protocol
 
-ClassiCube 0.30, protocol version 7, without extensions (CPE).
+Classic 0.30, protocol version 7, as ClassiCube speaks it without extensions (CPE). Only version 7 is accepted.
 
 What the server relies on. Checked in December 2026 against the wiki page
 [Classic server protocol](https://minecraft.wiki/w/Classic_server_protocol) (the specification), a second rendering of

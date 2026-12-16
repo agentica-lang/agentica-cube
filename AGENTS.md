@@ -1,6 +1,6 @@
 # agentica-cube
 
-A ClassiCube 0.30 server (protocol 7) in Agentica. What it is: [README.md](README.md). Why it is built this way:
+A ClassiCube server (Classic 0.30, protocol 7) in Agentica. What it is: [README.md](README.md). Why it is built this way:
 [docs/design.md](docs/design.md). The packets and the wire facts: [docs/protocol.md](docs/protocol.md).
 
 ## Run

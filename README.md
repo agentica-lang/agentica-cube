@@ -9,7 +9,7 @@ can do for networking: many connections, each with its own tasks, around one sha
 - Up to 127 players in one world, who see each other move, build and chat.
 - Flat worlds, or hills, caves, lakes and trees from a seed.
 - The world is saved as you build and is there after a restart.
-- 100 players joining at once get a flat world in about 0.1 seconds ([benchmarks](docs/benchmarks.md)).
+- 100 players joining at once get a flat world in under 0.1 seconds ([benchmarks](docs/benchmarks.md)).
 
 ## Run it
 

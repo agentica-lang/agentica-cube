@@ -8,6 +8,7 @@
 - A player who reconnects before the server has seen the old connection end is refused as "name already in use".
 - A crash loses the edits since the last save, 5 seconds by default. No other program can open the file of the world
   while the server runs.
+- If the file of the world is deleted while the server runs, the saves go to the deleted file and are lost.
 - Water and lava do not flow, and there are no commands.
 
 ## Not checked by hand with ClassiCube

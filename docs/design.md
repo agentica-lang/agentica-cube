@@ -18,7 +18,8 @@ Why the server is built this way. The rules that the code follows, and its files
   and makes readers race the writer.
 - A join gets one compressed snapshot, shared by all, and the final state of each block changed since: not a log, so
   what is kept is bounded. After 512 changed blocks a task makes a new snapshot outside the room. Before this, each
-  join compressed the level again: 100 at once took 3.9 s of CPU, and take 0.25 s now.
+  join compressed the level again: 100 at once took 3.9 s of CPU, and now take
+  0.25 s.
 
 ## Players
 
@@ -32,6 +33,7 @@ Why the server is built this way. The rules that the code follows, and its files
   ends.
 - A character of a message that is not ASCII becomes `?`: a player who types an accent must not lose the connection.
   Names keep the strict rule.
+- A client may send 100 packets a second: ClassiCube sends 20 poses, so there is room for edits and chat.
 - Memory is bounded for a slow client: 8 MiB queued, or one write of 5 seconds, closes it.
 
 ## Saving
@@ -47,8 +49,8 @@ Why the server is built this way. The rules that the code follows, and its files
 ## The terrain generator
 
 - ClassiCube's own, in C, called through an `extern module`: not a port, and not one of our own. Its blocks were
-  compared with a build of ClassiCube's code over 30 seeds of the default size and 70 pairs of smaller sizes and
-  seeds: no difference on Linux x86-64.
+  compared with a build of ClassiCube's code at 30 seeds of the default size, and at 7 seeds in each of 10 other
+  sizes: no difference on Linux x86-64.
 - In a level lower than 20 blocks its mushroom planting could write past the memory of the level. `Generator.h`
   allocates 5 layers more, which is always enough: a patch starts at `y <= height - 1` and climbs at most 5.
 - Its state is in C globals, so one generation runs at a time. The server makes one, at start.

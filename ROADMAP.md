@@ -220,12 +220,12 @@ Goal: measure what the design claims, and report it with the machine and the Age
 - Done (8a): `bench/` starts the server as a child process (CPU and memory from `/proc`, so Linux only, apart from the
   players) and runs synthetic players over real TCP, each scenario on a fresh server: `join` (1, 20, 100), `move` (100
   players, 20 poses a second, 10 s), `edit` (20 players, 20 edits a second, 10 s), `idle` (100 players, 10 s) and
-  `build+join` (20 players edit for 10 s while 100 more join, one every 100 ms). The send time is inside the packet
-  (x of a pose, x and z of an edit), so the receiver reads the latency; the players count their own lateness and the
-  CPU of the benchmark, and a warning says when they, not the server, are the limit. A load that receives nothing is an
-  error, and in `edit` the count of edits received is exactly the one due to the other players.
-  `make bench` prints the table; `make bench-smoke` runs in CI. `--profile FILE` (with `--folded`, one scenario and one
-  run) writes the VM profile of the server.
+  `build+join` (20 players edit for 10 s while 100 more join, one every 100 ms; the latency is that of the 20). The
+  send time is inside the packet (x of a pose, x and z of an edit), so the receiver reads the latency; the players
+  count their own lateness and the CPU of the benchmark, and a warning says when they, not the server, are the limit.
+  A load that receives nothing is an error, and in `edit` and `build+join` the count of edits received is exactly the
+  one due to the other players. `make bench` prints the table; `make bench-smoke` runs in CI. `--profile FILE` (with
+  `--folded`, one scenario and one run) writes the VM profile of the server.
 - Not measured: a stalled client among many; a room that a join storm blocks (the 100 joins of `build+join` come one
   at a time); the `ATS` position table; the two fan-out designs; `--schedulers 1`. The targets are not set: the numbers
   below are the baseline.
@@ -236,15 +236,14 @@ Goal: measure what the design claims, and report it with the machine and the Age
   collector runs when it runs), so read the median of three together with the range.
 
 Baseline of 8a, commit of `src/` 99ac520: median of 3 runs of `make bench`, with the build lock held so that no other
-build or test job of the machine ran (its usual idle services did). The rows of `build+join` come from a second
-invocation of that scenario alone (three runs) because its first run lacked the rows of the joiners; `rss at start` is
-the memory of the server a moment after it started and it can still hold the memory of the compilation (99 MiB in one
-run of `join 1`).
+build or test job of the machine ran (its usual idle services did). The rows other than `build+join` come from the
+earlier full run, at the same `src/`; `rss at start` is the memory of the server a moment after it started and it can
+still hold the memory of the compilation (99 MiB in one run of `join 1`). `build+join` was measured again alone (three
+runs) after its players were changed, while jobs outside the build lock kept the machine busy (load average 13 on 8
+cores): read its latencies and CPU as worse than on a quiet machine, and not comparable with the rows above.
 
 Agentica 0.45.2, AMD Ryzen 5 3550H with Radeon Vega Mobile Gfx, 8 cores, median of 3 runs
 
-| scenario | metric | median | least | most |
-|---|---|---:|---:|---:|
 | scenario | metric | median | least | most |
 |---|---|---:|---:|---:|
 | join 1 | level median (ms) | 29 | 25 | 30 |
@@ -292,24 +291,27 @@ Agentica 0.45.2, AMD Ryzen 5 3550H with Radeon Vega Mobile Gfx, 8 cores, median 
 | idle 100 | bench cpu (%) | 0 | 0 | 0 |
 | idle 100 | rss (MiB) | 382 | 359 | 432 |
 | idle 100 | peak rss (MiB) | 382 | 359 | 432 |
-| build+join 20+100 | server cpu (%) | 133 | 124 | 144 |
-| build+join 20+100 | bench cpu (%) | 112 | 108 | 120 |
-| build+join 20+100 | rss (MiB) | 304 | 271 | 379 |
-| build+join 20+100 | peak rss (MiB) | 304 | 271 | 379 |
-| build+join 20+100 | joiners level median (ms) | 32 | 31 | 37 |
-| build+join 20+100 | joiners level max (ms) | 64 | 54 | 128 |
-| build+join 20+100 | latency median (ms) | 1 | 1 | 2 |
-| build+join 20+100 | latency p99 (ms) | 10 | 6 | 27 |
-| build+join 20+100 | latency max (ms) | 66 | 54 | 130 |
-| build+join 20+100 | received | 277891 | 277833 | 277906 |
+| build+join 20+100 | server cpu (%) | 136 | 128 | 138 |
+| build+join 20+100 | bench cpu (%) | 76 | 75 | 79 |
+| build+join 20+100 | rss (MiB) | 263 | 239 | 335 |
+| build+join 20+100 | peak rss (MiB) | 263 | 239 | 335 |
+| build+join 20+100 | joiners level median (ms) | 71 | 65 | 73 |
+| build+join 20+100 | joiners level max (ms) | 191 | 107 | 199 |
+| build+join 20+100 | latency median (ms) | 4 | 3 | 4 |
+| build+join 20+100 | latency p99 (ms) | 39 | 24 | 47 |
+| build+join 20+100 | latency max (ms) | 65 | 54 | 77 |
+| build+join 20+100 | received | 76000 | 76000 | 76000 |
 | build+join 20+100 | sent (% of expected) | 100 | 100 | 100 |
-| build+join 20+100 | send lag p99 (ms) | 2 | 2 | 3 |
+| build+join 20+100 | send lag p99 (ms) | 7 | 6 | 7 |
 
 What it says. A join takes 30 ms of CPU of the server for one player and 3.8 s for 100 at once, the slowest level
 arriving after 761 ms; the memory after 100 joins is 283 to 414 MiB and had not dropped one second after the players
 left. 100 players moving cost a third of a core and a latency that is the 50 ms tick (median 30 ms, p99 56 ms); 400
 edits a second cost 46% of a core and arrive in 1 ms (median); 100 idle players cost under 1% of a core. During
-`build+join` the joiners got the level in 32 ms (median) and the p99 of an edit went from 2 to 10 ms.
+`build+join` (same load as `edit 20`, plus 100 joins one every 100 ms) the server used 136% of a core against 46%, the
+joiners got the level in 71 ms (median) and 191 ms (slowest), and the 20 builders saw each other's edits at 4 ms median
+and 39 ms p99; every edit arrived (76,000, as in `edit 20`). What the joins did to the latency of the edits is not
+settled by this table, because the load of the machine differed between the two measures.
 
 Where the time goes: the profile of the server (`make bench OPTS="--only move --runs 1 --profile FILE"`, with
 `--folded` for stacks) counts VM steps, on one scheduler and with no JIT, so read proportions, not times; the move

@@ -146,8 +146,8 @@ main.agc, tests/            may import everything
   of its struct for `net` would repeat every field.
 - I/O stays at the edge: `dock` only in `src/net`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
   `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net`, `bench/` and `main.agc`;
-  the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function. The pure folders
-  may not name any of them.
+  the clock (`Time.monotonic_ms`) only in `main.agc` (and `bench/`), which passes it to `Net.start` as a function.
+  The pure folders may not name any of them.
 - Reuse the organisation's packages (github.com/agentica-lang/packages): TCP goes through `dock`, with no listener,
   writer or outbox of our own. Before building generic infrastructure, look there for a package that does it.
 - Validate a value once, where it enters (wire bytes, options, files), then trust it. Inner functions do not re-check

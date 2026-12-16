@@ -48,6 +48,7 @@ MAX_PORT = 65_535
 MAX_DEADLINE_MS = 3_600_000
 MAX_SIDE = 256
 MAX_PING_MS = 25_000
+MAX_PACKET_RATE = 1_000_000
 PRINTABLE_64 = /^[ -~]{0,64}$/
 
 def parser() -> OP.Parser
@@ -79,6 +80,7 @@ def parser() -> OP.Parser
         kind: Kind.Int,
         default: "100",
         min: some(1),
+        max: some(MAX_PACKET_RATE),
         help: "packets a second a client may send, in a burst of as many",
       ),
     ],

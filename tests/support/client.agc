@@ -1,8 +1,10 @@
 ## A real TCP client of a server started in the test process on a free port.
 
 import Logger from "std/logger"
+import App from "../../src/app/app"
 import Config from "../../src/config"
 import Net from "../../src/net/net"
+import Players from "../../src/players/players"
 import {hex, padded, padded_text} from "hex"
 import {server_frame_size} from "wire"
 
@@ -100,4 +102,16 @@ def tasks_back_to?(before: Int) -> Bool
   end
 
   Task.pending_count() <= before
+end
+
+## Waits, yielding, until the only player of the room has this x; whether it came before the deadline.
+def only_player_at_x?(server: Net.Server, x: Int) -> Bool
+  deadline = Time.monotonic_ms() + READ_TIMEOUT_MS
+  found = false
+  while not found and Time.monotonic_ms() < deadline
+    found = Players.online(App.Room.roster(server.room).unwrap!).map { |player| player.pose.x } == [x]
+    Task.sleep(0)
+  end
+
+  found
 end

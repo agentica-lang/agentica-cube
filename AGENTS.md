@@ -73,7 +73,7 @@ src/
 │   └── room.agc               the room actor: owns the level and the roster; join, leave, move, roster
 └── net/                       TCP adapter, the only importer of dock
     ├── net.agc                facade: start, stop, wait
-    ├── server.agc             starts the room and dock (accept loop, one task per client, outbox) with our handler
+    ├── server.agc             starts the room and dock (accept loop, task per client, outbox) with our handler
     ├── connection.agc         the handler, one client: handshake, join, ping task, frames until it leaves
     └── bucket.agc             token bucket of a connection's packets, pure, takes the time as an argument
 tests/
@@ -125,7 +125,8 @@ main.agc, tests/            may import everything
   of its struct for `net` would repeat every field.
 - I/O stays at the edge: `dock` only in `src/net`; `TCP` only in `src/net` and `bench/`; `File`, `Dir`, `Path` only in
   `src/storage` and `bench/`; `Actor`, `Channel`, `Task`, `ATS` only in `src/app`, `src/net` and `main.agc`;
-  the clock (`Time.monotonic_ms`) only in `main.agc`, which passes it to `Net.start` as a function. The pure folders may not name any of them.
+  the clock (`Time.monotonic_ms`) only in `main.agc`, which passes it to `Net.start` as a function. The pure folders
+  may not name any of them.
 - Reuse the organisation's packages (github.com/agentica-lang/packages). TCP goes through `dock`: write no listener,
   writer or outbox of our own. Before building generic infrastructure, look there for a package that does it.
 - Validate a value once, where it enters (wire bytes, options, files), then trust it. Inner functions do not re-check
@@ -151,8 +152,9 @@ main.agc, tests/            may import everything
 - Net, pose (0x08): the id field is ignored. The connection drops a pose equal to the last one, casts the others
   into the room (a full mailbox drops the move: poses are soft state, and a dropped pose is not remembered as the last,
   so the next equal one is sent again), and answers a pose more than 128 blocks outside the level, on any side, with a
-  teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes the spawn as the pose. Every frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as
-  many); an empty bucket is a kick, with no warning.
+  teleport (0x08, id 255) to the spawn, not to the last good pose, and the room takes the spawn as the pose. Every
+  frame costs a token of the connection's bucket (`--packet-rate` a second, a burst of as many); an empty bucket is a
+  kick, with no warning.
 - The level is made once at start and shared; it is an immutable value. Rows are inserted in wire order, so `blocks`
   is a concat of the values.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

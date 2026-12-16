@@ -44,6 +44,7 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--ping-ms", "0"],
     ["--ping-ms", "25001"],
     ["--packet-rate", "0"],
+    ["--packet-rate", "1000001"],
     ["--unknown", "1"],
   ]
 

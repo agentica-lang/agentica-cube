@@ -24,8 +24,7 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
   `agentica-lang/setup-agentica`.
 - Unit tests of the pure logic, many, with edge cases, in `tests/unit/<context>/`, mirroring `src/`; fixed byte
   vectors written by hand from the wire table, not from the encoder's output (`tests/support/vectors.agc`), one named
-  case per vector. Every packet has a round trip test (decode of encode, encode of decode) over
-  the same vectors. Compressed bytes are never compared: decompress and compare the blocks.
+  case per vector. Every packet has a round trip test (decode of encode) over the same vectors. Compressed bytes are never compared: decompress and compare the blocks.
 - Functional tests, few, one per key behaviour, in `tests/functional/`: the test starts the server on port 0 in the
   process and talks to it over a real TCP client from `tests/support/`. Hermetic: 127.0.0.1, no network, no keys,
   files only in a folder the test makes and removes. The handshake test sends hand-written bytes, not the project's
@@ -121,8 +120,7 @@ main.agc, tests/            may import everything
 - Validate a value once, where it enters (wire bytes, options, files), then trust it. Inner functions do not re-check
   what their caller proved and do not return `Result` for a failure only a bug could cause: that is a halting form
   (`!`). No handling of impossible cases, no tests for them.
-- Failures of outside input are `Result`; the frame reader proves the id and size, the decoder only checks text, the
-  encoder halts on a bad value.
+- The frame reader proves the id and size, the decoder only checks text, the encoder halts on a bad value.
 - Net: the whole identification has one deadline: a helper task reads with `Dock.recv` and the handler waits for it
   with `Task.await(task, deadline_ms)`, so the pace of the bytes cannot extend it, and cancels the helper when time is
   up. Writes go through `Dock.send`, never to the socket. A failure of the socket ends the session with a log line and
@@ -131,7 +129,7 @@ main.agc, tests/            may import everything
   `max_connections` without a reason.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id
   ends the connection. Text is printable ASCII only. The key is ignored and never logged. A disconnect sends a reason
-  packet when it can and logs the reason with the id. Every limit is a field of `Config`, not a constant in code.
+  packet when it can and logs the reason.
 - KISS and YAGNI: write only what this PR's behaviour needs. No function, field, constant, option or abstraction
   without a caller in `src/` now; no code for later phases.
 
@@ -160,6 +158,3 @@ exists (it is added with the first release).
 - `Codec` and `Time` are reserved names and cannot be import aliases: use `Packets`, `Wire` and the like.
 - `Bytes` is immutable: setting one byte of a large array copies it. `Zlib.gzip` refuses input over 1 MiB, so a
   level of 4 MiB goes through the `Lazy` `gzip` step.
-- Measured on 0.45.2: a level as rows of 256 bytes in a `Map[Int, Bytes]` takes about 0.27 s for 100,000 sets and about
-  9 ms to join into wire order; a native mutable buffer is faster per set but needs a copy to snapshot and lets
-  readers race the writer.

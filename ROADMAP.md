@@ -179,7 +179,7 @@ Goal: the client edits the level and the server has the last word.
   `World.set_block` cases with fixed vectors.
 - Manual: placing and breaking work, a block placed on the bottom layer or outside the level is put back.
 - Risks: the client applies an edit before the server answers, so a refusal must always be answered.
-- Done: the owner decided that blocks 1 to 49 may be created and that layer y=0 cannot be broken.
+- Decided: blocks 1 to 49 may be created and that layer y=0 cannot be broken.
 
 ## Phase 5: multiplayer and broadcast
 
@@ -213,7 +213,7 @@ Goal: several players see each other and the same level.
 - Open: how a joining client is kept through the download (the owner decided on a larger outbox limit while it
   downloads the level; dock has one cap per server, so this may need the level sent before the connection is handed to
   the room); the tick period; immediate fan-out against collecting per tick (phase 8 compares them).
-- Done: a full outbox removes the client.
+- Decided: a full outbox removes the client.
 - Required here: the consistent-join test and the slow-client test.
 
 ## Phase 6: chat
@@ -231,7 +231,7 @@ Goal: players talk to each other.
   text.
 - Risks: `&` colour codes in client text.
 - Open: the line format.
-- Done: `&` colour codes are stripped from client chat. Text is printable ASCII only.
+- Decided: `&` colour codes are stripped from client chat. Text is printable ASCII only.
 
 ## Phase 7: world persistence
 

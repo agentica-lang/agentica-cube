@@ -120,9 +120,19 @@ def test_stop_saves_what_changed_since_the_last_period() -> Result[Void]
   Test.eq(probe.saved.recv(0), ok([3]))
 end
 
-def test_a_room_that_is_gone_ends_the_saver_at_stop() -> Result[Void]
+def test_a_room_that_does_not_answer_at_the_last_save_is_an_error() -> Result[Void]
   probe = probe(0)
-  saver = App.Saver.start(probe.store, -> { error("address: gone") }, SLOW_MS)
-  try App.Saver.stop(saver)
+  saver = App.Saver.start(probe.store, -> { error("actor: timeout") }, SLOW_MS)
+  stopped = App.Saver.stop(saver)
+  try Test.eq(stopped.message, "the room did not answer at the last save: its changed rows were not saved")
   Test.eq(probe.saved.recv(0).ok?, false)
+end
+
+def test_a_room_that_answers_at_a_stop_with_nothing_changed_is_a_clean_stop() -> Result[Void]
+  probe = probe(0)
+  queue: Channel[Set[Int]] = Channel.new(4)
+  calls: Channel[Bool] = Channel.new(64)
+  saver = App.Saver.start(probe.store, handing(queue, calls), SLOW_MS)
+  try App.Saver.stop(saver)
+  Test.eq(probe.attempts.recv(0).ok?, false)
 end

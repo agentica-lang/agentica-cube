@@ -105,3 +105,19 @@ def test_a_world_that_cannot_be_loaded_does_not_start_and_closes_the_store() -> 
   try Test.eq(refused.message, "not a world")
   Test.eq(closes.get(0), ok(1))
 end
+
+def test_a_saver_that_crashed_ends_the_server_and_the_stop_says_so_and_closes_the_store_once() -> Result[Void]
+  closes: ATS[Int, Int] = ATS.new()
+  store = Memory.counting(Memory.crashing(Memory.open(Memory.new_place())), closes)
+  server = start_over(store, ["--save-ms", "20"] + small_level())
+  try place_a_block(server)
+  waiting = Task.spawn do Net.wait(server) end
+  ended = Task.await(waiting, 5_000)
+  stopped = Net.stop(server)
+  try Test.assert(stopped.message.include?("task crashed"), stopped.message)
+  try Test.eq(closes.get(0), ok(1))
+  case ended
+    Await.Done(result) -> Test.error?(result)
+    Await.TimedOut -> error("the server did not end")
+  end
+end

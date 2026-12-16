@@ -3,7 +3,6 @@
 import Binary from "std/binary"
 import Db from "pkg/db/db"
 import Sqlite from "pkg/db/sqlite"
-import {Row, Value} from "pkg/db/support/value"
 import World from "../world/world"
 
 ## The `user_version` of the file, which a change of the tables raises.
@@ -38,6 +37,8 @@ private
 
 APPLICATION_ID = 1_296_384_076
 LOCK_WAIT_MS = 1_000
+BUSY = "sqlite error 5:"
+LOCKED = "sqlite error 6:"
 
 CREATE_WORLD = (
   "CREATE TABLE world (id INTEGER PRIMARY KEY CHECK (id = 1), width INTEGER NOT NULL, " +
@@ -76,7 +77,13 @@ def claim(path: String) -> Result[Db.Connection]
   end
 end
 
-def not_taken(e: Error) -> String = "cannot open and lock the file, is another server using it? #{e.message}"
+def not_taken(e: Error) -> String
+  if e.message.start_with?(BUSY) or e.message.start_with?(LOCKED)
+    "cannot open and lock the file, is another server using it? #{e.message}"
+  else
+    "cannot open and lock the file: #{e.message}"
+  end
+end
 
 def rolled_back(path: String, conn: Db.Connection) -> Result[Void]
   checked = check_header(path)
@@ -138,16 +145,16 @@ def read_level(conn: Db.Connection) -> Result[World.Level]
   World.restore(width, height, length, rows)
 end
 
-def int_of(row: Row, column: String) -> Result[Int]
+def int_of(row: Db.Row, column: String) -> Result[Int]
   case row.get(column)
-    some(Value.Int(n)) -> ok(n)
+    some(Db.Value.Int(n)) -> ok(n)
     _ -> error("the file is not a world: #{column} is not a number")
   end
 end
 
-def bytes_of(row: Row, column: String) -> Result[Bytes]
+def bytes_of(row: Db.Row, column: String) -> Result[Bytes]
   case row.get(column)
-    some(Value.Blob(bytes)) -> ok(bytes)
+    some(Db.Value.Blob(bytes)) -> ok(bytes)
     _ -> error("the file is not a world: #{column} is not a blob")
   end
 end
@@ -159,9 +166,14 @@ end
 def write_all(conn: Db.Connection, level: World.Level) -> Result[Void]
   try Db.execute(conn, CREATE_WORLD, [])
   try Db.execute(conn, CREATE_ROWS, [])
-  try Db.execute(conn, INSERT_WORLD, [Value.Int(level.width), Value.Int(level.height), Value.Int(level.length)])
+  try Db.execute(
+    conn,
+    INSERT_WORLD,
+    [Db.Value.Int(level.width), Db.Value.Int(level.height), Db.Value.Int(level.length)],
+  )
+
   for number in level.rows.keys
-    _ = try Db.execute(conn, INSERT_ROW, [Value.Int(number), Value.Blob(level.rows.get(number).unwrap!)])
+    _ = try Db.execute(conn, INSERT_ROW, [Db.Value.Int(number), Db.Value.Blob(level.rows.get(number).unwrap!)])
   end
 
   _ = try Db.query(conn, "PRAGMA application_id = #{APPLICATION_ID}", [])
@@ -175,7 +187,7 @@ end
 
 def update_rows(conn: Db.Connection, rows: Map[Int, Bytes]) -> Result[Void]
   for number in rows.keys
-    changed = try Db.execute(conn, UPDATE_ROW, [Value.Blob(rows.get(number).unwrap!), Value.Int(number)])
+    changed = try Db.execute(conn, UPDATE_ROW, [Db.Value.Blob(rows.get(number).unwrap!), Db.Value.Int(number)])
     return error("the world has no row #{number}") if changed != 1
   end
 

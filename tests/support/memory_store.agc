@@ -20,6 +20,9 @@ def breaking(inner: World.Store, broken: ATS[Int, Bool]) -> World.Store
   inner.with(save: ->(rows) { refused(inner, broken, rows) })
 end
 
+## The same store, whose save halts.
+def crashing(inner: World.Store) -> World.Store = inner.with(save: ->(rows) { halted(rows) })
+
 ## The same store, whose load fails.
 def unreadable(inner: World.Store) -> World.Store = inner.with(load: -> { error("not a world") })
 
@@ -70,4 +73,9 @@ end
 def counted(inner: World.Store, closes: ATS[Int, Int]) -> Void
   _ = closes.add(0, 1)
   inner.close.call()
+end
+
+def halted(rows: Map[Int, Bytes]) -> Result[Void]
+  _ = rows.get(-1).unwrap!
+  ok()
 end

@@ -10,7 +10,7 @@ def level(store: World.Store, width: Int, height: Int, length: Int) -> Result[Wo
     some(kept) ->
       Logger.info("world loaded", {"size": size(kept)})
       if differs?(kept, width, height, length)
-        Logger.warning("the saved size wins over the options", {"options": "#{width}x#{height}x#{length}"})
+        Logger.info("the saved size wins over the options", {"options": "#{width}x#{height}x#{length}"})
       end
 
       ok(kept)

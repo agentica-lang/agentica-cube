@@ -54,6 +54,7 @@ def test_a_value_out_of_range_is_refused() -> Result[Void]
     ["--save-ms", "3600001"],
     ["--world", ""],
     ["--world", "world.db?mode=ro"],
+    ["--world", "file:world.db"],
     ["--unknown", "1"],
   ]
 

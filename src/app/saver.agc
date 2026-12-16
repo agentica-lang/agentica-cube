@@ -40,25 +40,32 @@ module Saver
     stop_signal: Channel[Bool]
   end
 
+  # What a round leaves: the rows that are not saved, and whether the room answered.
+  struct Left
+    rows: Set[Int]
+    answered: Bool
+  end
+
   def run(job: Job) -> Result[Void]
-    unsaved: Set[Int] = Set.new([])
+    left = Left(rows: Set.new([]), answered: true)
     stopping = false
     while not stopping
       stopping = job.stop_signal.recv(job.period_ms).ok?
-      unsaved = flush(job, unsaved)
+      left = flush(job, left.rows)
     end
 
-    return ok() if unsaved.empty?
+    return error("the room did not answer at the last save: its changed rows were not saved") if not left.answered
+    return ok() if left.rows.empty?
 
-    error("#{unsaved.size} changed rows were not saved")
+    error("#{left.rows.size} changed rows were not saved")
   end
 
-  def flush(job: Job, unsaved: Set[Int]) -> Set[Int]
+  def flush(job: Job, unsaved: Set[Int]) -> Left
     case job.handover.call()
       error(e) ->
         Logger.warning("nothing to save from the room", {"error": e.message})
-        unsaved
-      ok(taken) -> save(job.store, taken.level, unsaved.union(taken.rows))
+        Left(rows: unsaved, answered: false)
+      ok(taken) -> Left(rows: save(job.store, taken.level, unsaved.union(taken.rows)), answered: true)
     end
   end
 

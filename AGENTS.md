@@ -6,7 +6,8 @@ the wire facts and the packet table: [ROADMAP.md](ROADMAP.md).
 ## Run
 
 - Needs Agentica 0.45.2 (pinned in `agentica.toml` and in `.github/workflows/ci.yml`, change both together), `make`
-  and `rg` with PCRE2 on PATH; `AGC=path` makes `make` use another Agentica binary.
+  and `rg` with PCRE2 on PATH, and the system SQLite (`libsqlite3.so.0`); `AGC=path` makes `make` use another
+  Agentica binary.
 - `make install` (`agentica install`) fetches the packages of `agentica.lock` into `deps/` (ignored by git, not part of
   check, fmt or coverage). Run it first on a fresh clone; CI does too.
 - `make run` starts the server on `127.0.0.1:25565`. Options go in `OPTS`: `make run OPTS="--help"` lists them
@@ -240,12 +241,12 @@ main.agc, tests/            may import everything
   the room stops, the store closes; `main` waits for it. If that last save fails, or the saver crashed, the saver
   ends with an error that says how many rows were not saved, `Net.stop` returns it after it has ended the rest, and
   `main` logs it and exits 1 without logging "stopped".
-- The file: at start a saved world wins over `--width`, `--height` and `--length` (a warning says so). The SQLite
+- The file: at start a saved world wins over `--width`, `--height` and `--length` (an info line says so). The SQLite
   store holds the lock of the file until `close` (exclusive locking mode, taken at open), so a second server on the
   same file, or a file that cannot be written, stops the start. It reads the header before SQLite opens a file that
   has no journal beside it, and refuses a file that is not ours (`application_id` and `user_version`) without
-  touching it; a file with a journal that a crash left is opened first, so that SQLite rolls it back, and checked
-  after. Anything else that is not a world of this server stops the start; none is written. `--world :memory:` keeps
+  touching it; unless a journal is beside it: then SQLite opens the file first, to roll the journal back, and the
+  check comes after. Anything else that is not a world of this server stops the start; none is written. `--world :memory:` keeps
   the world in memory only.
 - The level is made once at start and shared; it is an immutable value.
 - Untrusted input: a packet's length is fixed by its id, so no length from the wire sizes an allocation; an unknown id

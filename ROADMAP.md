@@ -200,7 +200,7 @@ Goal: what players build survives a restart.
   another width or a block id above 49 stops the start and is never written (the header is read before SQLite opens
   a file; one with a journal that a crash left is opened first, so that SQLite rolls it back, and checked after).
   `Net.stop` (SIGTERM, Ctrl-C): dock stops, the saver saves the last rows once, the room ends, the store closes. A last
-  save that fails is an error that says how many rows were lost: `main` logs it and exits 1.
+  save that fails, or a room that does not answer for it, is an error that says so: `main` logs it and exits 1.
   `--world FILE` (`world.db`; `:memory:` keeps nothing). The memory store of the tests is in `tests/support`.
 - The file is locked by the store until it closes: a second server on it, or a file that cannot be written, stops the
   start with a message, so no two servers overwrite each other's rows.

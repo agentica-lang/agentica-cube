@@ -111,7 +111,8 @@ def wire_text(option: String, text: String) -> Result[Void]
 end
 
 def world_path(path: String) -> Result[Void]
-  return error("--world must name a file, without ? in it") if path.empty? or path.include?("?")
+  named = path.empty? or path.include?("?") or path.start_with?("file:")
+  return error("--world must name a file, not empty, not file: and without ? in it") if named
 
   ok()
 end
